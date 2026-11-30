@@ -101,6 +101,10 @@ systemd=true
 
 然后在 PowerShell 执行 `wsl --shutdown`，重新进入 WSL 生效。
 
+前置门槛（缺一不可）：Windows 10 **2004/20H2（build 19041+）**、管理员权限、
+BIOS 里开启虚拟化。像 1909（build 18363）这类旧版本，WSL2 支持很差且已停止
+维护，建议直接用方式 4。
+
 ### 方式 2：原生 Windows，手动（先验证）
 
 ```powershell
@@ -133,8 +137,54 @@ ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\ocg_tunnel -N '""'
 # 把 ocg_tunnel.pub 追加到服务器 ~/.ssh/authorized_keys
 ```
 
-也可以用「任务计划程序」新建“登录时”任务，程序填
-`C:\Windows\System32\OpenSSH\ssh.exe`，参数同上，并勾选失败后重启。
+没有管理员权限时，改用下面的方式 4（任务计划程序），效果等价。
+
+### 方式 4：原生 Windows，任务计划程序（无需管理员，推荐）
+
+仓库提供 `deploy/ocg-mysql-tunnel.ps1`：以当前用户身份循环维持
+`127.0.0.1:3306` 隧道，ssh 断开后 5 秒重连，复用 `~/.ssh/config` 和默认私钥
+（不需要 `-F` / `UserKnownHostsFile`，也不需要管理员）。日志写在
+`%LOCALAPPDATA%\ocg-mysql-tunnel\tunnel.log`。
+
+注册登录时任务（普通 PowerShell 即可，无需“以管理员身份运行”）：
+
+```powershell
+$repo = "$env:USERPROFILE\opencode-go-analysis"   # 换成实际克隆路径
+$name = 'ocg-mysql-tunnel'
+$ps1  = Join-Path $repo 'deploy\ocg-mysql-tunnel.ps1'
+
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
+  -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $ps1) `
+  -WorkingDirectory $repo
+$trigger  = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERNAME" -LogonType Interactive -RunLevel Limited
+
+Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger `
+  -Settings $settings -Principal $principal -Force
+Start-ScheduledTask -TaskName $name
+```
+
+验证与排错：
+
+```powershell
+Get-ScheduledTask -TaskName ocg-mysql-tunnel | Select-Object State   # Running
+Test-NetConnection 127.0.0.1 -Port 3306                             # TcpTestSucceeded : True
+Get-Content "$env:LOCALAPPDATA\ocg-mysql-tunnel\tunnel.log" -Tail 20
+Get-Content "$env:LOCALAPPDATA\ocg-mysql-tunnel\tunnel.err.log" -Tail 20
+```
+
+卸载：
+
+```powershell
+Stop-ScheduledTask -TaskName ocg-mysql-tunnel
+Unregister-ScheduledTask -TaskName ocg-mysql-tunnel -Confirm:$false
+```
+
+注意：任务在“登录时”启动，注销/关机后隧道随之停止；这是非管理员方案能做到的上限。
+需要开机即启、不依赖登录时，再用方式 3（WinSW，需管理员）。两种方式不要同时启用。
 
 ### Windows 注意
 
@@ -142,10 +192,15 @@ ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\ocg_tunnel -N '""'
   `MYSQL_DSN=...@tcp(127.0.0.1:33306)/opencode_usage?charset=utf8mb4`。
 - 原生 Windows 没有 `make`，直接跑 `go run ./cmd/stats -view month`、
   `go run ./cmd/site` 等；或用 `go build -o bin\usage.exe ./cmd/usage` 生成 exe。
-- `.env` 与 Linux 相同，用 `icacls` 收紧权限：
+- `.env` 与 Linux 相同，用 `icacls` 收紧权限（清掉继承后只留自己）：
+
   ```powershell
-  icacls .env /inheritance:r /grant:r "$env:USERNAME:RW"
+  icacls .env /inheritance:r
+  icacls .env /grant:r "$($env:USERNAME):(F)"
+  icacls .env          # 期望只剩 <机器名>\<用户名>:(F)
   ```
+
+  写成 `"$env:USERNAME:RW"` 在部分机器上会报“参数无效”(87)，用上面的写法更稳。
 
 ## 排错
 
