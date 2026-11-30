@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 
 	"opencode-go-analysis/internal/envfile"
 	"opencode-go-analysis/internal/store"
+	"opencode-go-analysis/web"
 )
 
 func main() {
@@ -147,13 +147,10 @@ func mustJSON(v any) template.JS {
 	return template.JS(b)
 }
 
-//go:embed favicon.svg
-var faviconSVG []byte
-
-// writeFavicon 把嵌入的图标写到输出目录，页面用相对路径 favicon.svg 引用，
+// writeFavicon 把站点图标写到输出目录，页面用相对路径 favicon.svg 引用，
 // 这样 docs/index.html 单独拷走或按目录托管都能带上图标。
 func writeFavicon(dir string) error {
-	return os.WriteFile(filepath.Join(dir, "favicon.svg"), faviconSVG, 0o644)
+	return os.WriteFile(filepath.Join(dir, "favicon.svg"), web.FaviconSVG, 0o644)
 }
 
 func aggTS(ctx context.Context, st *store.Store, ws, agg string) int64 {
@@ -277,7 +274,7 @@ const htmlTmpl = `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="shortcut icon" href="favicon.svg">
-<meta name="theme-color" content="#111827"><title>opencode.ai 用量分析</title>
+<meta name="theme-color" content="#4f46e5"><title>opencode.ai 用量分析</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;background:#f6f7f9;color:#1a1a1a}

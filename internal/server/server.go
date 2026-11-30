@@ -119,6 +119,10 @@ func (s *Server) Close() error { return s.st.Close() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleRoot)
+	mux.HandleFunc("/favicon.svg", s.handleFavicon)
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/favicon.svg", http.StatusMovedPermanently)
+	})
 	mux.HandleFunc("/api/meta", s.handleMeta)
 	mux.HandleFunc("/api/month", s.handleMonth)
 	mux.HandleFunc("/api/model", s.handleModel)
@@ -134,6 +138,13 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) Run(addr string) error {
 	log.Printf("listening on %s", addr)
 	return http.ListenAndServe(addr, s.Handler())
+}
+
+// handleFavicon 输出内嵌的站点图标（web/favicon.svg）。
+func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(web.FaviconSVG)
 }
 
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
