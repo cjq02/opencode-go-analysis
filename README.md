@@ -83,6 +83,7 @@ make tunnel-status             # 查看状态
 
 另一台机器：确认本机 `~/.ssh/config` 里有 `cjq.tencent`，执行 `make tunnel-install`，
 `.env` 使用同一份 `MYSQL_DSN` 即可（都是连本地 `127.0.0.1:3306`）。
+完整步骤见 [docs/second-machine.md](docs/second-machine.md)。
 
 ## 增量更新（8/15 再跑会怎样）
 
