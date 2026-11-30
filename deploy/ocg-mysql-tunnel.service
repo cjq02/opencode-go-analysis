@@ -1,0 +1,15 @@
+[Unit]
+Description=opencode-go-analysis MySQL SSH tunnel (cjq.tencent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=%h
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=10 -L 127.0.0.1:3306:127.0.0.1:3306 cjq.tencent
+Restart=always
+RestartSec=5
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

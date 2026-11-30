@@ -53,8 +53,9 @@ cp .env.example .env
 # 2. 在 MySQL 上建库（有权限的账号执行一次）
 mysql -h 127.0.0.1 -u user -p -e "CREATE DATABASE IF NOT EXISTS opencode_usage CHARACTER SET utf8mb4"
 
-# 3. 起隧道（建议用 autossh / systemd 守护，断线自动重连）
-ssh -N -L 3306:127.0.0.1:3306 cjq.tencent
+# 3. 安装并常驻隧道（systemd user 服务，断线 5s 自动重连）
+make tunnel-install
+#    查看状态: make tunnel-status
 
 # 4. 首次：把历史 SQLite 全量导入 MySQL（仅迁移用）
 go run ./cmd/migrate -sqlite usage.db
@@ -68,6 +69,20 @@ go run ./cmd/usage -workspace wrk_xxx -dsn 'user:pass@tcp(127.0.0.1:3306)/openco
 # 构建
 make build
 ```
+
+### 常驻隧道（两台机器各做一次）
+
+`deploy/ocg-mysql-tunnel.service` 是 systemd user 单元，等价 autossh：
+`Restart=always` + `ServerAliveInterval`，断线或端口占用会自动重试，无需额外装 autossh。
+
+```bash
+make tunnel-install            # 安装 + 开机自启 + 立即启动
+loginctl enable-linger "$USER" # 未登录也保持运行（已开启可跳过）
+make tunnel-status             # 查看状态
+```
+
+另一台机器：确认本机 `~/.ssh/config` 里有 `cjq.tencent`，执行 `make tunnel-install`，
+`.env` 使用同一份 `MYSQL_DSN` 即可（都是连本地 `127.0.0.1:3306`）。
 
 ## 增量更新（8/15 再跑会怎样）
 

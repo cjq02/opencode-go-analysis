@@ -3,7 +3,7 @@ SQLITE ?= usage.db
 ADDR ?= :18080
 WS ?= wrk_01KQE6ZT476376EYCQDQ0AMC28
 
-.PHONY: usage stats site serve migrate build vet clean
+.PHONY: usage stats site serve migrate tunnel-install tunnel-status build vet clean
 
 usage:
 	go run ./cmd/usage -dsn '$(DSN)'
@@ -24,6 +24,14 @@ serve:
 
 migrate:
 	go run ./cmd/migrate -sqlite $(SQLITE) -dsn '$(DSN)'
+
+tunnel-install:
+	install -Dm644 deploy/ocg-mysql-tunnel.service ~/.config/systemd/user/ocg-mysql-tunnel.service
+	systemctl --user daemon-reload
+	systemctl --user enable --now ocg-mysql-tunnel.service
+
+tunnel-status:
+	systemctl --user status ocg-mysql-tunnel.service
 
 build:
 	go vet ./...
