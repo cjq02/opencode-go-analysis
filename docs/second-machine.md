@@ -214,8 +214,9 @@ Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | ForEach-Object { Stop-P
 
 - 任务在“登录时”启动，注销/关机后隧道随之停止；这是非管理员方案能做到的上限。
   需要开机即启、不依赖登录时，再用方式 3（WinSW，需管理员）。两种方式不要同时启用。
-- 某个本地端口已被占用（典型是上次残留的 `ssh.exe`）时，管理器会记一条
-  `local port ... already in use` 并每 60 秒重试，不会反复刷日志；按上面的命令清掉残留进程即可。
+- 某个本地端口已被占用时：如果占用者是同主机别名的残留 `ssh.exe`（注销后常见），
+  管理器会把它接管掉（日志 `taking over stale ssh`）；如果是其它进程，则记一条
+  `local port ... already in use` 并每 60 秒重试，不会反复刷日志。
 
 ### Windows 注意
 

@@ -87,10 +87,31 @@ function Read-TunnelConfig([string]$Path) {
     return $result
 }
 
+function Get-PortOwner([int]$Port) {
+    try {
+        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+        if ($conn) {
+            return Get-CimInstance Win32_Process -Filter "ProcessId=$($conn.OwningProcess)" -ErrorAction Stop
+        }
+    } catch { }
+    return $null
+}
+
 function Start-Host($state) {
     foreach ($forward in $state.Forwards) {
         $port = Get-LocalPort $forward
-        if ($port -gt 0 -and (Test-PortOpen $port)) {
+        if ($port -le 0 -or -not (Test-PortOpen $port)) { continue }
+
+        # A previous run (or a logoff that left ssh.exe behind) may still hold the
+        # port. Take it over only when it is an ssh.exe for this same alias.
+        $owner = Get-PortOwner $port
+        if ($owner -and $owner.Name -eq 'ssh.exe' -and $owner.CommandLine -like "*$($state.Alias)*") {
+            Write-Log "[$($state.Alias)] taking over stale ssh (pid $($owner.ProcessId)) on port $port"
+            Stop-Process -Id $owner.ProcessId -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+        }
+
+        if (Test-PortOpen $port) {
             Write-Log "[$($state.Alias)] local port $port already in use, not starting (free it or remove a stale ssh.exe)"
             $state.NextTry = (Get-Date).AddSeconds($RetryMaxSeconds)
             return
