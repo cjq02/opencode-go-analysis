@@ -85,6 +85,10 @@ make tunnel-status             # 查看状态
 `.env` 使用同一份 `MYSQL_DSN` 即可（都是连本地 `127.0.0.1:3306`）。
 完整步骤见 [docs/second-machine.md](docs/second-machine.md)。
 
+Windows（无 systemd / 无管理员）用 `deploy/ssh-tunnels.ps1`：一份
+`%LOCALAPPDATA%\ssh-tunnels\tunnels.json`（模板 `deploy/ssh-tunnels.example.json`）
+列出所有项目的 `-L` 转发，一个「登录时」计划任务即可常驻多端口，新增项目不用重装。
+
 ## 增量更新（8/15 再跑会怎样）
 
 分页是**最新在前**（page 0 = 最新记录），因此不能按"已抓页数"断点续传

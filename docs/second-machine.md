@@ -141,17 +141,41 @@ ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\ocg_tunnel -N '""'
 
 ### 方式 4：原生 Windows，任务计划程序（无需管理员，推荐）
 
-仓库提供 `deploy/ocg-mysql-tunnel.ps1`：以当前用户身份循环维持
-`127.0.0.1:3306` 隧道，ssh 断开后 5 秒重连，复用 `~/.ssh/config` 和默认私钥
-（不需要 `-F` / `UserKnownHostsFile`，也不需要管理员）。日志写在
-`%LOCALAPPDATA%\ocg-mysql-tunnel\tunnel.log`。
+仓库提供 `deploy/ssh-tunnels.ps1`，一个管理器管所有项目的转发：同一台主机只开
+一条 SSH 连接，但可以挂多个 `-L`（本项目 3306、lol-mate-stats 13306 等），
+ssh 断开后自动退避重连，复用 `~/.ssh/config` 和默认私钥（不需要
+`-F` / `UserKnownHostsFile`，也不需要管理员）。
+
+转发清单放在**机器本地**的 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json`（不进仓库），
+模板见 `deploy/ssh-tunnels.example.json`：
+
+```jsonc
+{
+  "hosts": [
+    {
+      "alias": "cjq.tencent",
+      "forwards": [
+        "127.0.0.1:3306:127.0.0.1:3306",   // opencode-go-analysis
+        "127.0.0.1:13306:127.0.0.1:3306"   // lol-mate-stats
+      ]
+    }
+  ]
+}
+```
+
+新增项目只需在 `forwards` 里加一行（本地端口不能重复），保存后管理器会自动
+重启该主机，**不用重新注册任务**。
 
 注册登录时任务（普通 PowerShell 即可，无需“以管理员身份运行”）：
 
 ```powershell
 $repo = "$env:USERPROFILE\opencode-go-analysis"   # 换成实际克隆路径
-$name = 'ocg-mysql-tunnel'
-$ps1  = Join-Path $repo 'deploy\ocg-mysql-tunnel.ps1'
+$name = 'ssh-tunnels'
+$ps1  = Join-Path $repo 'deploy\ssh-tunnels.ps1'
+$cfg  = Join-Path $env:LOCALAPPDATA 'ssh-tunnels\tunnels.json'
+
+New-Item -ItemType Directory -Force -Path (Split-Path $cfg) | Out-Null
+if (-not (Test-Path $cfg)) { Copy-Item (Join-Path $repo 'deploy\ssh-tunnels.example.json') $cfg }
 
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
   -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $ps1) `
@@ -170,21 +194,28 @@ Start-ScheduledTask -TaskName $name
 验证与排错：
 
 ```powershell
-Get-ScheduledTask -TaskName ocg-mysql-tunnel | Select-Object State   # Running
+Get-ScheduledTask -TaskName ssh-tunnels | Select-Object State        # Running
 Test-NetConnection 127.0.0.1 -Port 3306                             # TcpTestSucceeded : True
-Get-Content "$env:LOCALAPPDATA\ocg-mysql-tunnel\tunnel.log" -Tail 20
-Get-Content "$env:LOCALAPPDATA\ocg-mysql-tunnel\tunnel.err.log" -Tail 20
+Test-NetConnection 127.0.0.1 -Port 13306                            # 同上
+Get-Content "$env:LOCALAPPDATA\ssh-tunnels\tunnel.log" -Tail 20
+Get-Content "$env:LOCALAPPDATA\ssh-tunnels\err\cjq.tencent.err.log" -Tail 20
 ```
 
 卸载：
 
 ```powershell
-Stop-ScheduledTask -TaskName ocg-mysql-tunnel
-Unregister-ScheduledTask -TaskName ocg-mysql-tunnel -Confirm:$false
+Stop-ScheduledTask -TaskName ssh-tunnels
+Unregister-ScheduledTask -TaskName ssh-tunnels -Confirm:$false
+# Stop-ScheduledTask 不会杀掉子进程，残留的 ssh.exe 要手工结束：
+Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 ```
 
-注意：任务在“登录时”启动，注销/关机后隧道随之停止；这是非管理员方案能做到的上限。
-需要开机即启、不依赖登录时，再用方式 3（WinSW，需管理员）。两种方式不要同时启用。
+注意：
+
+- 任务在“登录时”启动，注销/关机后隧道随之停止；这是非管理员方案能做到的上限。
+  需要开机即启、不依赖登录时，再用方式 3（WinSW，需管理员）。两种方式不要同时启用。
+- 某个本地端口已被占用（典型是上次残留的 `ssh.exe`）时，管理器会记一条
+  `local port ... already in use` 并每 60 秒重试，不会反复刷日志；按上面的命令清掉残留进程即可。
 
 ### Windows 注意
 
@@ -209,6 +240,12 @@ Unregister-ScheduledTask -TaskName ocg-mysql-tunnel -Confirm:$false
 - **Access denied**：`.env` 账号/密码不对，或 `ocg` 未授权；确认 DSN 与第一台一致。
 - **隧道起不来**：`journalctl --user -u ocg-mysql-tunnel -f`，多为
   `cjq.tencent` 主机指纹/私钥问题。
+- **Windows 隧道起不来**：看 `%LOCALAPPDATA%\ssh-tunnels\tunnel.log` 和
+  `%LOCALAPPDATA%\ssh-tunnels\err\<host>.err.log`；`local port ... already in use`
+  说明有残留 `ssh.exe`，`Get-CimInstance Win32_Process -Filter "Name='ssh.exe'"`
+  查出来杀掉再等 60 秒。
+- **Windows 改了 tunnels.json 没生效**：管理器按文件修改时间自动重载，
+  确认改的是 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json` 而不是仓库里的示例文件。
 - **未登录就断**：执行 `loginctl enable-linger "$USER"`。
 
 ## 安全
