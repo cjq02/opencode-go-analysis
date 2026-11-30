@@ -224,6 +224,14 @@ Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | ForEach-Object { Stop-P
   `MYSQL_DSN=...@tcp(127.0.0.1:33306)/opencode_usage?charset=utf8mb4`。
 - 原生 Windows 没有 `make`，直接跑 `go run ./cmd/stats -view month`、
   `go run ./cmd/site` 等；或用 `go build -o bin\usage.exe ./cmd/usage` 生成 exe。
+- 起本地站点用 `scripts\serve.ps1`（会先释放 18080 再启动，等价于 Linux 上
+  `make serve`）：
+
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\serve.ps1
+  ```
+
+  VS Code 任务 `serve: 本地服务 :18080` 已按平台分流，Windows 上自动走这个脚本。
 - `.env` 与 Linux 相同，用 `icacls` 收紧权限（清掉继承后只留自己）：
 
   ```powershell

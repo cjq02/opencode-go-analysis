@@ -4,7 +4,7 @@
     {
       "label": "usage: 增量抓取",
       "type": "shell",
-      "command": "make usage",
+      "command": "go run ./cmd/usage",
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "presentation": { "reveal": "always", "panel": "shared" },
@@ -13,7 +13,10 @@
     {
       "label": "serve: 本地服务 :18080",
       "type": "shell",
-      "command": "fuser -k 18080/tcp 2>/dev/null; lsof -ti:18080 2>/dev/null | xargs -r kill -9 2>/dev/null; pkill -9 server 2>/dev/null; sleep 1; make serve",
+      "command": "sh scripts/serve.sh",
+      "windows": {
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\serve.ps1"
+      },
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "isBackground": true,
@@ -23,7 +26,10 @@
     {
       "label": "stats: 生成 export/*.md",
       "type": "shell",
-      "command": "make stats",
+      "command": "for v in month model month-model cache; do go run ./cmd/stats -view $v || exit 1; done",
+      "windows": {
+        "command": "foreach ($v in 'month','model','month-model','cache') { go run ./cmd/stats -view $v; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }"
+      },
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "presentation": { "reveal": "always", "panel": "shared" },
@@ -32,7 +38,7 @@
     {
       "label": "site: 生成 docs/index.html",
       "type": "shell",
-      "command": "make site",
+      "command": "go run ./cmd/site",
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "presentation": { "reveal": "always", "panel": "shared" },
@@ -41,7 +47,10 @@
     {
       "label": "build: 编译 bin/*",
       "type": "shell",
-      "command": "make build",
+      "command": "go vet ./... && mkdir -p bin && for c in usage stats site server migrate; do go build -o bin/$c ./cmd/$c || exit 1; done",
+      "windows": {
+        "command": "go vet ./...; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; New-Item -ItemType Directory -Force bin | Out-Null; foreach ($c in 'usage','stats','site','server','migrate') { go build -o bin\\$c.exe ./cmd/$c; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }"
+      },
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "presentation": { "reveal": "always", "panel": "shared" },
@@ -50,7 +59,7 @@
     {
       "label": "vet",
       "type": "shell",
-      "command": "make vet",
+      "command": "go vet ./...",
       "options": { "cwd": "${workspaceFolder}" },
       "group": "test",
       "presentation": { "reveal": "always", "panel": "shared" },
