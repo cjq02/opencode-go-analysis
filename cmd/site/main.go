@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -68,7 +69,6 @@ func main() {
 
 	data := map[string]any{
 		"GeneratedAt":    time.Now().Format("2006-01-02 15:04:05"),
-		"Favicon":        faviconTag(),
 		"Range":          rangeStr,
 		"Total":          thousands(total),
 		"TotalRaw":       total,
@@ -122,6 +122,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, "mkdir: %v\n", err)
 		os.Exit(1)
 	}
+	if err := writeFavicon(dirOf(outPath)); err != nil {
+		fmt.Fprintf(os.Stderr, "write favicon: %v\n", err)
+		os.Exit(1)
+	}
 	f, err := os.Create(outPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "create: %v\n", err)
@@ -136,10 +140,7 @@ func main() {
 }
 
 func dirOf(p string) string {
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		return p[:i]
-	}
-	return "."
+	return filepath.Dir(p)
 }
 func mustJSON(v any) template.JS {
 	b, _ := json.Marshal(v)
@@ -149,27 +150,10 @@ func mustJSON(v any) template.JS {
 //go:embed favicon.svg
 var faviconSVG []byte
 
-// svgEscaper 只转义 data URI 里有歧义的字符，让生成的 HTML 保持可读。
-var svgEscaper = strings.NewReplacer(
-	"%", "%25",
-	" ", "%20",
-	"#", "%23",
-	`"`, "%22",
-	"<", "%3C",
-	">", "%3E",
-	"\n", "",
-	"\r", "",
-)
-
-// faviconURI 把内联 SVG 转成 data URI，让站点保持单文件。
-func faviconURI() string {
-	return "data:image/svg+xml," + svgEscaper.Replace(string(faviconSVG))
-}
-
-// faviconTag 直接产出 <link> 标签：html/template 会把 MIME 里的 "+" 转成
-// &#43;，虽然浏览器能解析，但源码可读性差；这里的取值完全由本包控制。
-func faviconTag() template.HTML {
-	return template.HTML(`<link rel="icon" type="image/svg+xml" href="` + faviconURI() + `">`)
+// writeFavicon 把嵌入的图标写到输出目录，页面用相对路径 favicon.svg 引用，
+// 这样 docs/index.html 单独拷走或按目录托管都能带上图标。
+func writeFavicon(dir string) error {
+	return os.WriteFile(filepath.Join(dir, "favicon.svg"), faviconSVG, 0o644)
 }
 
 func aggTS(ctx context.Context, st *store.Store, ws, agg string) int64 {
@@ -291,7 +275,8 @@ func per100MIn(cost float64, tokens int64) string {
 const htmlTmpl = `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-{{.Favicon}}
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="shortcut icon" href="favicon.svg">
 <meta name="theme-color" content="#111827"><title>opencode.ai 用量分析</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>

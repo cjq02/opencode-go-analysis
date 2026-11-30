@@ -45,4 +45,4 @@ vet:
 	go vet ./...
 
 clean:
-	rm -rf bin/ docs/index.html
+	rm -rf bin/ docs/index.html docs/favicon.svg
