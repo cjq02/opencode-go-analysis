@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -67,6 +68,7 @@ func main() {
 
 	data := map[string]any{
 		"GeneratedAt":    time.Now().Format("2006-01-02 15:04:05"),
+		"Favicon":        faviconTag(),
 		"Range":          rangeStr,
 		"Total":          thousands(total),
 		"TotalRaw":       total,
@@ -143,6 +145,33 @@ func mustJSON(v any) template.JS {
 	b, _ := json.Marshal(v)
 	return template.JS(b)
 }
+
+//go:embed favicon.svg
+var faviconSVG []byte
+
+// svgEscaper 只转义 data URI 里有歧义的字符，让生成的 HTML 保持可读。
+var svgEscaper = strings.NewReplacer(
+	"%", "%25",
+	" ", "%20",
+	"#", "%23",
+	`"`, "%22",
+	"<", "%3C",
+	">", "%3E",
+	"\n", "",
+	"\r", "",
+)
+
+// faviconURI 把内联 SVG 转成 data URI，让站点保持单文件。
+func faviconURI() string {
+	return "data:image/svg+xml," + svgEscaper.Replace(string(faviconSVG))
+}
+
+// faviconTag 直接产出 <link> 标签：html/template 会把 MIME 里的 "+" 转成
+// &#43;，虽然浏览器能解析，但源码可读性差；这里的取值完全由本包控制。
+func faviconTag() template.HTML {
+	return template.HTML(`<link rel="icon" type="image/svg+xml" href="` + faviconURI() + `">`)
+}
+
 func aggTS(ctx context.Context, st *store.Store, ws, agg string) int64 {
 	var ts int64
 	_ = st.QueryRow(ctx, ws, agg, &ts)
@@ -262,7 +291,8 @@ func per100MIn(cost float64, tokens int64) string {
 const htmlTmpl = `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>opencode.ai 用量分析</title>
+{{.Favicon}}
+<meta name="theme-color" content="#111827"><title>opencode.ai 用量分析</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;background:#f6f7f9;color:#1a1a1a}
