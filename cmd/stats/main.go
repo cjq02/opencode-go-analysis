@@ -1,4 +1,4 @@
-// opencode-stats 从 SQLite 生成用量统计 Markdown（按月 / 按模型 / 按月x模型）
+// opencode-stats 从 MySQL 生成用量统计 Markdown（按月 / 按模型 / 按月x模型）
 package main
 
 import (
@@ -9,32 +9,38 @@ import (
 	"strings"
 	"time"
 
+	"opencode-go-analysis/internal/envfile"
 	"opencode-go-analysis/internal/store"
 )
 
 func main() {
 	var (
-		dbPath string
+		dsn    string
 		outDir string
 		ws     string
 		view   string
 		month  string
 		start  string
 	)
-	flag.StringVar(&dbPath, "db", "usage.db", "SQLite 数据库路径")
+	flag.StringVar(&dsn, "dsn", "", "MySQL DSN（也可用环境变量 MYSQL_DSN）")
 	flag.StringVar(&outDir, "out", "export", "输出目录")
 	flag.StringVar(&ws, "workspace", "wrk_01KQE6ZT476376EYCQDQ0AMC28", "workspace id")
 	flag.StringVar(&view, "view", "month-model", "统计视图: month | model | month-model | cache | daily-model | deepseek-peak")
 	flag.StringVar(&month, "month", "", "月份前缀(YYYY-MM)，与 daily-model 配合使用")
 	flag.StringVar(&start, "start", "", "起始日期(YYYY-MM-DD, 北京时间)，与 deepseek-peak 配合使用")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "用法: %s [-db <sqlite路径>] [-out <dir>] [-workspace <id>] [-view ...] [-month YYYY-MM] [-start YYYY-MM-DD]\n\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "用法: %s [-dsn <mysql dsn>] [-out <dir>] [-workspace <id>] [-view ...] [-month YYYY-MM] [-start YYYY-MM-DD]\n\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
+	_ = envfile.Load(".env")
+	if dsn == "" {
+		dsn = store.EnvDSN()
+	}
+
 	ctx := context.Background()
-	st, err := store.Open(dbPath)
+	st, err := store.Open(dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "打开数据库失败: %v\n", err)
 		os.Exit(1)
@@ -294,14 +300,14 @@ func per100MIn(cost float64, tokens int64) string {
 }
 
 func renderDeepseekPeak(b *strings.Builder, rows []struct {
-	Day                                       string
-	Total                                     int64
-	PeakCalls                                 int64
-	PeakCost                                  float64
-	PeakInput, PeakOutput                     int64
-	OffCalls                                  int64
-	OffCost                                   float64
-	OffInput, OffOutput                       int64
+	Day                   string
+	Total                 int64
+	PeakCalls             int64
+	PeakCost              float64
+	PeakInput, PeakOutput int64
+	OffCalls              int64
+	OffCost               float64
+	OffInput, OffOutput   int64
 }) {
 	// 区间汇总，推算每亿 token 成本
 	var sPeakCost, sPeakIn, sPeakOut, sOffCost, sOffIn, sOffOut float64

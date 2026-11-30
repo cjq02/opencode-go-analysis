@@ -20,14 +20,14 @@ func main() {
 		cookieArg   string
 		workspaceID string
 		csvOut      string
-		dbPath      string
+		dsn         string
 	)
 	flag.StringVar(&cookieArg, "cookie", "", "opencode.ai 会话 cookie（也可用环境变量 OPENCODE_COOKIE）")
 	flag.StringVar(&workspaceID, "workspace", "wrk_01KQE6ZT476376EYCQDQ0AMC28", "workspace id")
-	flag.StringVar(&dbPath, "db", "usage.db", "SQLite 数据库路径（数据保存在这里）")
+	flag.StringVar(&dsn, "dsn", "", "MySQL DSN（也可用环境变量 MYSQL_DSN）")
 	flag.StringVar(&csvOut, "csv", "", "抓取完成后额外导出 CSV 文件路径（可选）")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "用法: %s -cookie <会话cookie> [-workspace <id>] [-db <sqlite路径>] [-csv <path>]\n\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "用法: %s -cookie <会话cookie> [-workspace <id>] [-dsn <mysql dsn>] [-csv <path>]\n\n", os.Args[0])
 		fmt.Fprintln(os.Stderr, "cookie 获取: 浏览器 DevTools -> Application -> Cookies -> https://opencode.ai\n"+
 			"            （复制 Cookie 头的完整值，多个 cookie 用 ; 分隔）")
 		flag.PrintDefaults()
@@ -37,6 +37,9 @@ func main() {
 	if err := envfile.Load(".env"); err != nil {
 		fmt.Fprintf(os.Stderr, "读取 .env 失败: %v\n", err)
 		os.Exit(2)
+	}
+	if dsn == "" {
+		dsn = store.EnvDSN()
 	}
 
 	cookie := cookieArg
@@ -52,7 +55,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	st, err := store.Open(dbPath)
+	st, err := store.Open(dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "打开数据库失败: %v\n", err)
 		os.Exit(1)

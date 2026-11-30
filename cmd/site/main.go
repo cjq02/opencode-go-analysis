@@ -1,4 +1,4 @@
-// opencode-site 从 SQLite 生成单页 HTML 站点 (docs/index.html)
+// opencode-site 从 MySQL 生成单页 HTML 站点 (docs/index.html)
 package main
 
 import (
@@ -11,18 +11,19 @@ import (
 	"strings"
 	"time"
 
+	"opencode-go-analysis/internal/envfile"
 	"opencode-go-analysis/internal/store"
 )
 
 func main() {
 	var (
-		dbPath    string
+		dsn       string
 		outPath   string
 		ws        string
 		peakStart string
 		dailyMon  string
 	)
-	flag.StringVar(&dbPath, "db", "usage.db", "SQLite 路径")
+	flag.StringVar(&dsn, "dsn", "", "MySQL DSN（也可用环境变量 MYSQL_DSN）")
 	flag.StringVar(&outPath, "out", "docs/index.html", "输出 HTML 路径")
 	flag.StringVar(&ws, "workspace", "wrk_01KQE6ZT476376EYCQDQ0AMC28", "workspace id")
 	flag.StringVar(&peakStart, "peak-start", "2026-08-17", "deepseek 峰谷起始日")
@@ -32,8 +33,13 @@ func main() {
 		dailyMon = time.Now().Format("2006-01")
 	}
 
+	_ = envfile.Load(".env")
+	if dsn == "" {
+		dsn = store.EnvDSN()
+	}
+
 	ctx := context.Background()
-	st, err := store.Open(dbPath)
+	st, err := store.Open(dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "open db: %v\n", err)
 		os.Exit(1)
@@ -213,14 +219,14 @@ func dailyChartData(rows []store.DailyModelRow) ([]string, []float64) {
 	return order, costs
 }
 func peakChartData(rows []struct {
-	Day                       string
-	Total                     int64
-	PeakCalls                 int64
-	PeakCost                  float64
-	PeakInput, PeakOutput     int64
-	OffCalls                  int64
-	OffCost                   float64
-	OffInput, OffOutput       int64
+	Day                   string
+	Total                 int64
+	PeakCalls             int64
+	PeakCost              float64
+	PeakInput, PeakOutput int64
+	OffCalls              int64
+	OffCost               float64
+	OffInput, OffOutput   int64
 }) ([]string, []float64, []float64) {
 	var l []string
 	var p, o []float64

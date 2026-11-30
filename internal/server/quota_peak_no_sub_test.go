@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"path/filepath"
+	"os"
 	"testing"
 	"time"
 
@@ -47,8 +47,12 @@ func TestQuotaPeakSplitSurvivesMissingSubscription(t *testing.T) {
 	currentSub = nil // 复现 access 取不到时的状态
 	currentMonthlyBD = nil
 
+	dsn := os.Getenv("TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("设置 TEST_MYSQL_DSN 后运行该 MySQL 集成测试")
+	}
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "usage.db"))
+	st, err := store.Open(dsn)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

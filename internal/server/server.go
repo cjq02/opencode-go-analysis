@@ -36,12 +36,12 @@ type Server struct {
 	fetchMu          sync.Mutex
 }
 
-// New 创建 Server，打开数据库并解析模板
-func New(dbPath, ws, dailyMon, peakStart string) (*Server, error) {
+// New 创建 Server，连接 MySQL 并解析模板
+func New(dsn, ws, dailyMon, peakStart string) (*Server, error) {
 	if dailyMon == "" {
 		dailyMon = time.Now().Format("2006-01")
 	}
-	st, err := store.Open(dbPath)
+	st, err := store.Open(dsn)
 	if err != nil {
 		return nil, err
 	}

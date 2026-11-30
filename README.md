@@ -1,14 +1,15 @@
 # opencode-go-analysis
 
 抓取 [opencode.ai](https://opencode.ai) workspace 用量历史（日期 / 模型 / 输入 / 输出 / 成本），
-保存到 SQLite 并可选导出 CSV。
+保存到 MySQL 并可选导出 CSV。多台机器通过各自 `ssh -L` 隧道共享同一个库。
 
 ## 项目结构
 
 ```
 .
 ├── cmd/
-│   └── usage/                # CLI 入口
+│   ├── usage/                # 抓取入口（写库）
+│   └── migrate/              # 历史 SQLite -> MySQL 一次性导入
 ├── internal/
 │   ├── api/                  # opencode.ai server function API client
 │   │   ├── client.go         # seroval 请求编码、HTTP 调用、全局限速
@@ -16,7 +17,7 @@
 │   ├── export/               # CSV 导出
 │   ├── model/                # 数据模型
 │   ├── envfile/              # 极简 .env 解析（零第三方依赖）
-│   └── store/                # SQLite 持久化（modernc.org/sqlite，纯 Go 零 CGO）
+│   └── store/                # MySQL 持久化（go-sql-driver/mysql）
 ├── .env.example              # 环境变量示例（复制为 .env 使用）
 ├── go.mod / go.sum
 └── README.md
@@ -39,23 +40,33 @@ server function `usage.list`（POST `https://opencode.ai/_server`）获取：
    - 空页视为疑似限流，等待 60s 重试，连续 3 次仍空才判定为数据末尾
 2. **成本单位**：`cost_raw` 为整数，`cost_raw / 1e8` 才是美元（与页面换算一致）
 
-## 快速开始
+## 快速开始（MySQL）
+
+两台机器共享同一个 MySQL，各自起一条 SSH 隧道，程序只连本地 `127.0.0.1:3306`：
 
 ```bash
-# 1. 配置 cookie：复制 .env.example 为 .env 并填入 OPENCODE_COOKIE
+# 1. 配 cookie 与 DSN：复制 .env.example 为 .env
 cp .env.example .env
-#    cookie 获取: 浏览器 DevTools -> Application -> Cookies -> https://opencode.ai
-#    复制 Cookie 头的完整值（多个 cookie 用 ; 分隔）
+#    OPENCODE_COOKIE: 浏览器 DevTools -> Application -> Cookies -> https://opencode.ai
+#    MYSQL_DSN: user:pass@tcp(127.0.0.1:3306)/opencode_usage?charset=utf8mb4
 
-# 2. 运行（数据写入 usage.db；首次全量约 30 分钟，之后为增量）
+# 2. 在 MySQL 上建库（有权限的账号执行一次）
+mysql -h 127.0.0.1 -u user -p -e "CREATE DATABASE IF NOT EXISTS opencode_usage CHARACTER SET utf8mb4"
+
+# 3. 起隧道（建议用 autossh / systemd 守护，断线自动重连）
+ssh -N -L 3306:127.0.0.1:3306 cjq.tencent
+
+# 4. 首次：把历史 SQLite 全量导入 MySQL（仅迁移用）
+go run ./cmd/migrate -sqlite usage.db
+
+# 5. 抓取（首次全量约 30 分钟，之后为增量）
 go run ./cmd/usage
 
 # 常用参数
-go run ./cmd/usage -workspace wrk_xxx -db data.db -csv usage.csv
+go run ./cmd/usage -workspace wrk_xxx -dsn 'user:pass@tcp(127.0.0.1:3306)/opencode_usage?charset=utf8mb4' -csv usage.csv
 
 # 构建
-go build -o bin/usage ./cmd/usage
-./bin/usage
+make build
 ```
 
 ## 增量更新（8/15 再跑会怎样）
@@ -82,7 +93,7 @@ go build -o bin/usage ./cmd/usage
 | 模型数 | 22 种（deepseek-v4-flash、glm-5.2、qwen3.7-plus、minimax-m3 等） |
 | 总成本 | $171.12 |
 
-### SQLite 表 `usage_records`
+### MySQL 表 `usage_records`
 
 | 列 | 说明 |
 |---|---|
@@ -101,8 +112,8 @@ go build -o bin/usage ./cmd/usage
 ### 查询示例
 
 ```sql
--- 按天汇总成本与用量
-SELECT date(time_created/1000, 'unixepoch', 'localtime') AS day,
+-- 按天汇总成本与用量（UTC）
+SELECT DATE_FORMAT(DATE_ADD('1970-01-01 00:00:00', INTERVAL (time_created DIV 1000) SECOND), '%Y-%m-%d') AS day,
        SUM(cost_raw)/1e8 AS cost_usd,
        SUM(input_tokens) AS input,
        SUM(output_tokens) AS output
