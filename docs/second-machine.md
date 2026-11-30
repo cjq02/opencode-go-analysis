@@ -77,6 +77,76 @@ go run ./cmd/server -addr :18080
 
 两台同时抓取不会产生重复数据，但数据源有限流，避免两边同时高频跑。
 
+## Windows 10（原生 / WSL2）
+
+Win10 自带 OpenSSH 客户端，SSH 隧道可用；区别在于没有 systemd，常驻方式不同。
+先确认客户端和免密登录：
+
+```powershell
+ssh -V
+ssh -o BatchMode=yes cjq.tencent true
+```
+
+私钥放到 `%USERPROFILE%\.ssh\`，`config` 里配好 `Host cjq.tencent`（与 Linux 相同）。
+
+### 方式 1：WSL2（推荐，复用本文所有步骤）
+
+在 WSL 的 Ubuntu 里进入仓库，按上文执行 `make tunnel-install`、
+`loginctl enable-linger "$USER"` 即可。先在 `/etc/wsl.conf` 开启 systemd：
+
+```ini
+[boot]
+systemd=true
+```
+
+然后在 PowerShell 执行 `wsl --shutdown`，重新进入 WSL 生效。
+
+### 方式 2：原生 Windows，手动（先验证）
+
+```powershell
+ssh -N -L 3306:127.0.0.1:3306 cjq.tencent
+# 另开一个 PowerShell 窗口
+Test-NetConnection 127.0.0.1 -Port 3306
+```
+
+关掉窗口隧道就断，仅用于验证。
+
+### 方式 3：原生 Windows，常驻服务（WinSW）
+
+仓库提供模板 `deploy/ocg-mysql-tunnel.xml`，先把里面的 `YOUR_USER` 换成你的
+Windows 用户名（用于显式指定 `~/.ssh/config` 和 `known_hosts`）：
+
+```powershell
+# 从 WinSW 官方 releases 下载 WinSW-x64.exe，
+# 重命名为 ocg-mysql-tunnel.exe，与 ocg-mysql-tunnel.xml 放同一目录
+.\ocg-mysql-tunnel.exe install
+.\ocg-mysql-tunnel.exe start
+.\ocg-mysql-tunnel.exe status
+```
+
+模板以 LocalSystem 运行，所以用 `-F ...\.ssh\config` 指定用户配置、用
+`-o UserKnownHostsFile=...` 指定 known_hosts。若私钥带 passphrase，服务无法交互，
+需为这台机器单独生成一把无 passphrase 的 key：
+
+```powershell
+ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\ocg_tunnel -N '""'
+# 把 ocg_tunnel.pub 追加到服务器 ~/.ssh/authorized_keys
+```
+
+也可以用「任务计划程序」新建“登录时”任务，程序填
+`C:\Windows\System32\OpenSSH\ssh.exe`，参数同上，并勾选失败后重启。
+
+### Windows 注意
+
+- 若本机 3306 被占用，把 `-L` 本地端口改成如 `33306`，同步修改 `.env`：
+  `MYSQL_DSN=...@tcp(127.0.0.1:33306)/opencode_usage?charset=utf8mb4`。
+- 原生 Windows 没有 `make`，直接跑 `go run ./cmd/stats -view month`、
+  `go run ./cmd/site` 等；或用 `go build -o bin\usage.exe ./cmd/usage` 生成 exe。
+- `.env` 与 Linux 相同，用 `icacls` 收紧权限：
+  ```powershell
+  icacls .env /inheritance:r /grant:r "$env:USERNAME:RW"
+  ```
+
 ## 排错
 
 - **3306 被占用**：`ss -ltnp | grep 3306`，停掉旧进程，或改用其他本地端口

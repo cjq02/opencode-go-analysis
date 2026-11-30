@@ -1,0 +1,13 @@
+<service>
+  <id>ocg-mysql-tunnel</id>
+  <name>opencode-go-analysis MySQL tunnel</name>
+  <description>SSH tunnel 127.0.0.1:3306 to cjq.tencent</description>
+
+  <executable>C:\Windows\System32\OpenSSH\ssh.exe</executable>
+  <arguments>-N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=C:\Users\YOUR_USER\.ssh\known_hosts -F C:\Users\YOUR_USER\.ssh\config -L 127.0.0.1:3306:127.0.0.1:3306 cjq.tencent</arguments>
+
+  <onfailure action="restart" delay="5 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <log mode="append"/>
+</service>
