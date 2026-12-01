@@ -64,6 +64,7 @@ type Server struct {
 	fetchEvery       time.Duration // 定时抓取周期；0 表示关闭
 	fetchInfoMu      sync.RWMutex
 	fetchInfo        FetchInfo
+	events           *sseHub
 }
 
 // New 创建 Server，连接 MySQL 并解析模板。
@@ -106,7 +107,7 @@ func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration) (*Server
 			return float64(off) / float64(total) * 100
 		},
 	}).Parse(web.IndexHTML))
-	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart, fetchEvery: fetchEvery}, nil
+	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart, fetchEvery: fetchEvery, events: newSSEHub()}, nil
 }
 
 // Close 关闭数据库
@@ -128,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/quota/refresh", s.handleQuotaRefresh)
 	mux.HandleFunc("/api/subscription", s.handleSubscription)
 	mux.HandleFunc("/api/subscription/refresh", s.handleSubscriptionRefresh)
+	mux.HandleFunc("/api/events", s.handleEvents)
 	return mux
 }
 
@@ -373,6 +375,7 @@ func (s *Server) runFetch(ctx context.Context) (added, total int64, err error) {
 			fi.Err = err.Error()
 		}
 		s.setFetchInfo(fi)
+		s.events.publish(s.liveJSON())
 	}()
 
 	_ = envfile.Load(".env")
@@ -520,6 +523,11 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	_ = s.st.CountAll(ctx, s.ws, &total)
 	minTS, maxTS := s.aggTS(ctx, "MIN"), s.aggTS(ctx, "MAX")
 	rangeStr := fmt.Sprintf("%s ~ %s", time.UnixMilli(minTS).Format("2006-01-02"), time.UnixMilli(maxTS).Format("2006-01-02"))
+	// 数据截至 = 最新一条记录的时间，比“生成时间”（渲染时刻）更能反映数据新鲜度。
+	dataUntil := time.UnixMilli(maxTS).Format("2006-01-02 15:04")
+	if maxTS <= 0 {
+		dataUntil = "—"
+	}
 	monthRows, _ := s.st.MonthStats(ctx, s.ws)
 	modelRows, _ := s.st.ModelStats(ctx, s.ws)
 	monthModelRows, _ := s.st.Query(ctx, s.ws)
@@ -682,6 +690,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	}
 	return map[string]any{
 		"GeneratedAt":      time.Now().Format("2006-01-02 15:04:05"),
+		"DataUntil":        dataUntil,
 		"FetchStatusText":  s.fetchStatusText(),
 		"Range":            rangeStr,
 		"Total":            format.Thousands(total),
