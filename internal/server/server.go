@@ -3,12 +3,15 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,11 +23,35 @@ import (
 	"opencode-go-analysis/internal/store"
 	"opencode-go-analysis/internal/subscription"
 	"opencode-go-analysis/web"
-	"strings"
 )
 
 // TABLE_OFFSET 表格高度偏移常量：表格高度 = 100vh - TABLE_OFFSET
 const TABLE_OFFSET = "280px"
+
+// DefaultFetchInterval 是服务运行期间的增量抓取周期（-fetch-interval 覆盖，0 关闭）。
+// 目的仅防 30 天保留期缺口：本进程不在线的时间段不抓取。
+const DefaultFetchInterval = 5 * time.Minute
+
+// quotaRefreshEvery 是额度的独立刷新周期：quota 抓的是文档 HTML（按天变化），
+// 不能跟随用量抓取的高频周期。
+const quotaRefreshEvery = 24 * time.Hour
+
+// scheduledFetchTimeout 限制单次定时抓取的总时长（首次全量可能较久）。
+const scheduledFetchTimeout = 30 * time.Minute
+
+// fetchBackoffCap 是定时抓取连续失败后的最大退避间隔（cookie 过期时避免每周期重撞）。
+const fetchBackoffCap = 30 * time.Minute
+
+// errNoCookie 表示未配置 OPENCODE_COOKIE（属配置问题，不是上游故障）。
+var errNoCookie = errors.New("OPENCODE_COOKIE not set")
+
+// FetchInfo 是最近一次增量抓取的结果，用于页面展示与排障。
+type FetchInfo struct {
+	At    time.Time
+	Added int64
+	Total int64
+	Err   string
+}
 
 // Server 封装本地动态服务的全部状态与路由
 type Server struct {
@@ -34,10 +61,14 @@ type Server struct {
 	dailyMonDefault  string
 	peakStartDefault string
 	fetchMu          sync.Mutex
+	fetchEvery       time.Duration // 定时抓取周期；0 表示关闭
+	fetchInfoMu      sync.RWMutex
+	fetchInfo        FetchInfo
 }
 
-// New 创建 Server，连接 MySQL 并解析模板
-func New(dsn, ws, dailyMon, peakStart string) (*Server, error) {
+// New 创建 Server，连接 MySQL 并解析模板。
+// fetchEvery 为服务运行期间的增量抓取周期，0 表示不启动定时抓取。
+func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration) (*Server, error) {
 	if dailyMon == "" {
 		dailyMon = time.Now().Format("2006-01")
 	}
@@ -45,42 +76,8 @@ func New(dsn, ws, dailyMon, peakStart string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 启动时异步预取额度与订阅周期
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		defer cancel()
-		if q, err := quota.Fetch(ctx); err == nil {
-			quotaMu.Lock()
-			currentQuota = q
-			quotaMu.Unlock()
-			log.Printf("quota prefetch: 5h $%.0f / weekly $%.0f / monthly $%.0f, perModel %d", q.FiveHour, q.Weekly, q.Monthly, len(q.PerModel))
-		}
-		if ws != "" {
-			_ = envfile.Load(".env")
-			cookie := os.Getenv("OPENCODE_COOKIE")
-			if cookie != "" {
-				if sub, err := subscription.Fetch(ctx, cookie, ws); err == nil {
-					subMu.Lock()
-					currentSub = &sub
-					subMu.Unlock()
-					log.Printf("subscription prefetch: 5h $%.2f/$%.2f (%.1f%%), week $%.2f/$%.2f (%.1f%%), month $%.2f/$%.2f (%.1f%%)",
-						sub.FiveHour.UsedUSD, sub.FiveHour.LimitUSD, sub.FiveHour.UsedPercent,
-						sub.Weekly.UsedUSD, sub.Weekly.LimitUSD, sub.Weekly.UsedPercent,
-						sub.Monthly.UsedUSD, sub.Monthly.LimitUSD, sub.Monthly.UsedPercent)
-				} else {
-					log.Printf("subscription prefetch failed: %v", err)
-				}
-				if bd, err := subscription.FetchBreakdown(ctx, cookie, ws, "monthly"); err == nil {
-					monthlyBDMu.Lock()
-					currentMonthlyBD = &bd
-					monthlyBDMu.Unlock()
-					log.Printf("subscription breakdown prefetch monthly: usage $%.2f rows %d", float64(bd.Usage)/1e8, len(bd.Rows))
-				} else {
-					log.Printf("subscription breakdown prefetch failed: %v", err)
-				}
-			}
-		}
-	}()
+	// 额度与订阅不再在此预取：由 Run 启动的首轮抓取统一负责，
+	// 避免启动时与定时任务重复打上游（见 startFetchLoop）。
 	tmpl := template.Must(template.New("site").Funcs(template.FuncMap{
 		"thousands":  format.Thousands,
 		"thousandsF": format.ThousandsF,
@@ -109,7 +106,7 @@ func New(dsn, ws, dailyMon, peakStart string) (*Server, error) {
 			return float64(off) / float64(total) * 100
 		},
 	}).Parse(web.IndexHTML))
-	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart}, nil
+	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart, fetchEvery: fetchEvery}, nil
 }
 
 // Close 关闭数据库
@@ -134,10 +131,110 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Run 启动监听
+// Run 启动监听，并在服务运行期间按周期做增量抓取（进程退出即停止）。
 func (s *Server) Run(addr string) error {
+	s.startFetchLoop()
 	log.Printf("listening on %s", addr)
 	return http.ListenAndServe(addr, s.Handler())
+}
+
+// startFetchLoop 只在服务运行期间定时抓取：
+// 启动先抓一次（补齐上次退出后的新增、填充额度与订阅），之后按 fetchEvery 周期执行，
+// 失败指数退避。fetchEvery<=0 时只保留启动那一次。
+func (s *Server) startFetchLoop() {
+	if s.fetchEvery <= 0 {
+		log.Printf("定时抓取已关闭（-fetch-interval=0），仅在启动时抓取一次")
+	} else {
+		log.Printf("定时抓取已启用：每 %s 一次（仅在本服务运行期间生效）", s.fetchEvery)
+	}
+	go func() {
+		delay := time.Duration(0) // 启动后立即抓一次
+		fails := 0
+		for {
+			if delay > 0 {
+				time.Sleep(delay)
+			}
+			err := s.scheduledFetch()
+			if s.fetchEvery <= 0 {
+				if err != nil {
+					log.Printf("启动抓取失败: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				fails++
+				delay = fetchBackoff(s.fetchEvery, fails)
+				log.Printf("定时抓取失败（连续 %d 次），%s 后重试: %v", fails, delay.Round(time.Second), err)
+			} else {
+				fails = 0
+				delay = jitter(s.fetchEvery)
+			}
+		}
+	}()
+}
+
+// scheduledFetch 执行一次定时抓取。与手动抓取共用 fetchMu，重叠时跳过本轮。
+func (s *Server) scheduledFetch() error {
+	if !s.fetchMu.TryLock() {
+		log.Printf("定时抓取跳过本轮：已有抓取在进行中")
+		return nil
+	}
+	defer s.fetchMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), scheduledFetchTimeout)
+	defer cancel()
+
+	start := time.Now()
+	added, total, err := s.runFetch(ctx)
+	if err != nil {
+		return err
+	}
+	log.Printf("定时抓取完成：新增 %d 条，共 %d 条，耗时 %s", added, total, time.Since(start).Round(time.Second))
+	return nil
+}
+
+// fetchBackoff 对连续失败做指数退避，封顶 fetchBackoffCap。
+func fetchBackoff(every time.Duration, fails int) time.Duration {
+	d := every
+	for i := 1; i < fails && d < fetchBackoffCap; i++ {
+		d *= 2
+	}
+	if d > fetchBackoffCap {
+		d = fetchBackoffCap
+	}
+	return d
+}
+
+// jitter 在周期上叠加 0~10% 抖动，避免多实例或重连后同时打上游。
+func jitter(d time.Duration) time.Duration {
+	if d <= 0 {
+		return d
+	}
+	return d + time.Duration(rand.Int64N(int64(d/10)+1))
+}
+
+func (s *Server) setFetchInfo(fi FetchInfo) {
+	s.fetchInfoMu.Lock()
+	s.fetchInfo = fi
+	s.fetchInfoMu.Unlock()
+}
+
+func (s *Server) fetchInfoSnapshot() FetchInfo {
+	s.fetchInfoMu.RLock()
+	defer s.fetchInfoMu.RUnlock()
+	return s.fetchInfo
+}
+
+// fetchStatusText 生成页面上的“上次增量抓取”提示；从未抓取时返回空串。
+func (s *Server) fetchStatusText() string {
+	fi := s.fetchInfoSnapshot()
+	if fi.At.IsZero() {
+		return ""
+	}
+	if fi.Err != "" {
+		return fmt.Sprintf("上次增量抓取 %s 失败：%s", fi.At.Format("15:04"), fi.Err)
+	}
+	return fmt.Sprintf("上次增量抓取 %s：新增 %d 条", fi.At.Format("15:04"), fi.Added)
 }
 
 // handleFavicon 输出内嵌的站点图标（web/favicon.svg）。
@@ -202,21 +299,42 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.fetchMu.Unlock()
-	_ = envfile.Load(".env")
-	cookie := os.Getenv("OPENCODE_COOKIE")
-	if cookie == "" {
-		http.Error(w, `{"error":"OPENCODE_COOKIE not set"}`, http.StatusInternalServerError)
+
+	added, total, err := s.runFetch(r.Context())
+	if err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, errNoCookie) {
+			status = http.StatusInternalServerError
+		}
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), status)
 		return
 	}
-	ctx := r.Context()
-	// 增量抓取时同步爬取最新额度与订阅周期
-	if q, err := quota.Fetch(ctx); err == nil {
-		quotaMu.Lock()
-		currentQuota = q
-		quotaMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"added": added, "total": total})
+}
+
+// runFetch 执行一次增量抓取，并顺带刷新订阅与（按独立周期的）额度。
+// 手动抓取与定时抓取共用；调用方必须持有 fetchMu 保证串行。
+func (s *Server) runFetch(ctx context.Context) (added, total int64, err error) {
+	start := time.Now()
+	defer func() {
+		fi := FetchInfo{At: start, Added: added, Total: total}
+		if err != nil {
+			fi.Err = err.Error()
+		}
+		s.setFetchInfo(fi)
+	}()
+
+	_ = envfile.Load(".env")
+	// 额度抓的是文档 HTML，不需要 cookie，先按独立周期刷新。
+	if q, qerr := fetchQuotaIfStale(ctx); qerr != nil {
+		log.Printf("quota fetch on incremental failed, keep current: %v", qerr)
+	} else if q != nil {
 		log.Printf("quota refreshed on fetch: 5h $%.0f / weekly $%.0f / monthly $%.0f", q.FiveHour, q.Weekly, q.Monthly)
-	} else {
-		log.Printf("quota fetch on incremental failed, keep current: %v", err)
+	}
+	cookie := os.Getenv("OPENCODE_COOKIE")
+	if cookie == "" {
+		return 0, 0, errNoCookie
 	}
 	if sub, err := subscription.Fetch(ctx, cookie, s.ws); err == nil {
 		subMu.Lock()
@@ -236,16 +354,14 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	known, err := s.st.AllIDs(ctx, s.ws)
 	if err != nil {
-		http.Error(w, `{"error":"read db failed"}`, http.StatusInternalServerError)
-		return
+		return 0, 0, fmt.Errorf("read db failed: %w", err)
 	}
 	before := int64(len(known))
 	// 新版 console API 记录 id 与旧 id 不同源，按时间戳水位做增量：
 	// 记录按 createdAt 倒序返回，遇到不晚于水位的记录即可停止。
 	watermark, err := s.st.LatestTimeCreated(ctx, s.ws)
 	if err != nil {
-		http.Error(w, `{"error":"read db failed"}`, http.StatusInternalServerError)
-		return
+		return 0, 0, fmt.Errorf("read db failed: %w", err)
 	}
 	// 数据源是 /console/api/request-logs，只保留 RetentionDays 天；
 	// 水位掉出窗口就补不回来，必须显式告警而不是静默漏数。
@@ -264,22 +380,39 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 		return stop
 	})
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadGateway)
-		return
+		return 0, 0, err
 	}
-	var total int64
 	_ = s.st.CountAll(ctx, s.ws, &total)
-	added := total - before
+	added = total - before
 	if added < 0 {
 		added = 0
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"added": added, "total": total})
+	return added, total, nil
 }
 
-// 额度默认来自 https://opencode.ai/docs/zh-cn/go/#使用限制，启动时尝试爬取刷新
+// fetchQuotaIfStale 在额度超过 quotaRefreshEvery 未刷新时抓一次；返回 nil 表示本轮跳过。
+func fetchQuotaIfStale(ctx context.Context) (*quota.Quota, error) {
+	quotaMu.RLock()
+	stale := quotaFetchedAt.IsZero() || time.Since(quotaFetchedAt) >= quotaRefreshEvery
+	quotaMu.RUnlock()
+	if !stale {
+		return nil, nil
+	}
+	q, err := quota.Fetch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	quotaMu.Lock()
+	currentQuota = q
+	quotaFetchedAt = time.Now()
+	quotaMu.Unlock()
+	return &q, nil
+}
+
+// 额度默认来自 https://opencode.ai/docs/zh-cn/go/#使用限制，启动时与每次抓取时按周期刷新
 var currentQuota = quota.Default
 var quotaMu sync.RWMutex
+var quotaFetchedAt time.Time // 上次额度抓取成功时间（零值表示从未抓取）
 
 var currentSub *subscription.Info
 var subMu sync.RWMutex
@@ -499,6 +632,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	}
 	return map[string]any{
 		"GeneratedAt":      time.Now().Format("2006-01-02 15:04:05"),
+		"FetchStatusText":  s.fetchStatusText(),
 		"Range":            rangeStr,
 		"Total":            format.Thousands(total),
 		"PeakStart":        peakStart,
@@ -568,6 +702,7 @@ func (s *Server) handleQuotaRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	quotaMu.Lock()
 	currentQuota = q
+	quotaFetchedAt = time.Now()
 	quotaMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(q)
