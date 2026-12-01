@@ -39,7 +39,7 @@ const quotaRefreshEvery = 24 * time.Hour
 // scheduledFetchTimeout 限制单次定时抓取的总时长（首次全量可能较久）。
 const scheduledFetchTimeout = 30 * time.Minute
 
-// fetchBackoffCap 是定时抓取连续失败后的最大退避间隔（cookie 过期时避免每周期重撞）。
+// fetchBackoffCap 是鉴权失败（cookie 过期）时的最大退避间隔，避免每周期重撞上游。
 const fetchBackoffCap = 30 * time.Minute
 
 // errNoCookie 表示未配置 OPENCODE_COOKIE（属配置问题，不是上游故障）。
@@ -139,21 +139,35 @@ func (s *Server) Run(addr string) error {
 }
 
 // startFetchLoop 只在服务运行期间定时抓取：
-// 启动先抓一次（补齐上次退出后的新增、填充额度与订阅），之后按 fetchEvery 周期执行，
-// 失败指数退避。fetchEvery<=0 时只保留启动那一次。
+// 启动先抓一次（补齐上次退出后的新增、填充额度与订阅），之后按 fetchEvery 周期执行。
+// 用墙钟判断是否到点（不是 time.Sleep 一睡到底），因此：
+//   - 系统睡眠跨过截止时间后，醒来最多一个 poll 就补抓一次，且只补一次；
+//   - 时钟被 NTP 回拨时立即重排，不会长时间不抓。
+//
+// fetchEvery<=0 时只保留启动那一次。
 func (s *Server) startFetchLoop() {
 	if s.fetchEvery <= 0 {
 		log.Printf("定时抓取已关闭（-fetch-interval=0），仅在启动时抓取一次")
 	} else {
 		log.Printf("定时抓取已启用：每 %s 一次（仅在本服务运行期间生效）", s.fetchEvery)
 	}
+	poll := pollFor(s.fetchEvery)
 	go func() {
-		delay := time.Duration(0) // 启动后立即抓一次
+		nextAt := time.Now() // 启动后立即抓一次
+		lastWall := time.Now()
 		fails := 0
 		for {
-			if delay > 0 {
-				time.Sleep(delay)
+			now := time.Now()
+			// 墙钟回拨（NTP/手动改时间）：立即重排，避免按旧截止时间空等。
+			if now.UnixNano() < lastWall.UnixNano() {
+				nextAt = now
 			}
+			lastWall = now
+			if now.UnixNano() < nextAt.UnixNano() {
+				time.Sleep(poll)
+				continue
+			}
+
 			err := s.scheduledFetch()
 			if s.fetchEvery <= 0 {
 				if err != nil {
@@ -161,16 +175,52 @@ func (s *Server) startFetchLoop() {
 				}
 				return
 			}
-			if err != nil {
-				fails++
-				delay = fetchBackoff(s.fetchEvery, fails)
-				log.Printf("定时抓取失败（连续 %d 次），%s 后重试: %v", fails, delay.Round(time.Second), err)
-			} else {
+			switch {
+			case err == nil:
 				fails = 0
-				delay = jitter(s.fetchEvery)
+				nextAt = time.Now().Add(jitter(s.fetchEvery))
+			case isAuthError(err):
+				// cookie 过期等鉴权问题：指数退避，别每周期重撞。
+				fails++
+				nextAt = time.Now().Add(fetchBackoff(s.fetchEvery, fails))
+				log.Printf("定时抓取失败（鉴权，连续 %d 次），%s 后重试: %v", fails, time.Until(nextAt).Round(time.Second), err)
+			default:
+				// 网络/超时等瞬时错误（如睡眠醒来 Wi-Fi 未就绪）：保持正常节奏。
+				fails = 0
+				nextAt = time.Now().Add(jitter(s.fetchEvery))
+				log.Printf("定时抓取失败（瞬时错误），%s 后按原节奏重试: %v", s.fetchEvery, err)
 			}
 		}
 	}()
+}
+
+// pollFor 是调度器检查“是否到点”的粒度：最多 30s，也不超过周期的 1/4。
+// 睡眠跨过截止时间后，最多一个 poll 就能发现并补抓。
+func pollFor(interval time.Duration) time.Duration {
+	const maxPoll = 30 * time.Second
+	p := interval / 4
+	if interval <= 0 {
+		return maxPoll
+	}
+	if p > maxPoll {
+		p = maxPoll
+	}
+	if p < time.Second {
+		p = time.Second
+	}
+	return p
+}
+
+// isAuthError 判断是否为鉴权类错误（cookie 过期/未配置），这类错误才值得长退避。
+func isAuthError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, errNoCookie) {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "unauthorized") || strings.Contains(msg, "cookie expired")
 }
 
 // scheduledFetch 执行一次定时抓取。与手动抓取共用 fetchMu，重叠时跳过本轮。
@@ -193,7 +243,7 @@ func (s *Server) scheduledFetch() error {
 	return nil
 }
 
-// fetchBackoff 对连续失败做指数退避，封顶 fetchBackoffCap。
+// fetchBackoff 对鉴权类连续失败做指数退避，封顶 fetchBackoffCap。
 func fetchBackoff(every time.Duration, fails int) time.Duration {
 	d := every
 	for i := 1; i < fails && d < fetchBackoffCap; i++ {
