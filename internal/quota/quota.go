@@ -73,6 +73,7 @@ var defaultPerModelQuotas = map[string]float64{
 	"deepseek-v4-flash":          30,
 	// 限时 4x 提升后为 $100（2026-11 实测）
 	"deepseek-v4.1-flash":          100,
+	"hy4-flash":                    100,
 	"deepseek-v4-flash-vision-exp": 15,
 	"step-5-preview":               15,
 	"gemini-4-argon":               30,
@@ -248,12 +249,20 @@ func parsePerModelQuotas(html string) map[string]float64 {
 var (
 	// Console Go 页每行：<tr ... data-model="deepseek-v4.1-flash" data-layer="model-row">
 	reConsoleRow = regexp.MustCompile(`(?s)<tr[^>]*data-model="([^"]+)"[^>]*data-layer="model-row".*?</tr>`)
-	// 行内 usage 单元格的 Go 套餐值（$100）；免费模型为 ∞ 不匹配。
-	reConsoleGoUsage = regexp.MustCompile(`(?s)data-allowance-type="usage".*?data-plan="go"[^>]*>.*?data-layer="current-value"[^>]*>\s*\$([0-9]+(?:\.[0-9]+)?)\s*<`)
+	// usage 单元格内有 Go / Go Plus 两列；优先用 sr-only 可访问文本取值。
+	reConsoleUsageCell = regexp.MustCompile(`(?s)<td[^>]*data-allowance-type="usage"[^>]*>(.*?)</td>`)
+	// 形如 `<span class="sr-only">Go: $100; Go Plus: $200</span>`。
+	reConsoleGoSR = regexp.MustCompile(`Go:\s*\$([0-9]+(?:\.[0-9]+)?)`)
+	reConsoleUSD  = regexp.MustCompile(`\$([0-9]+(?:\.[0-9]+)?)`)
 )
 
 // parseConsoleModels 解析 https://opencode.ai/console/go 的 SSR 表格，
 // 返回 data-model（官方模型 ID）-> Go 套餐月限额 USD。
+//
+// 2026-12 起金额被包在多层 span 里（current-value > span > span > $100），
+// 旧正则要求 $ 紧跟 current-value，导致全部模型解析失败并回退到 $60。
+// 现在优先取 usage 单元格的 sr-only 文本（Go: $100; Go Plus: $200），
+// 回退时截取 Go 列可见文本再取首个 $ 金额，兼容旧版扁平结构。
 func parseConsoleModels(html string) map[string]float64 {
 	out := map[string]float64{}
 	for _, m := range reConsoleRow.FindAllStringSubmatch(html, -1) {
@@ -261,12 +270,14 @@ func parseConsoleModels(html string) map[string]float64 {
 		if key == "" {
 			continue
 		}
-		um := reConsoleGoUsage.FindStringSubmatch(m[0])
+		um := reConsoleUsageCell.FindStringSubmatch(m[0])
 		if um == nil {
 			continue
 		}
-		var usd float64
-		fmt.Sscan(um[1], &usd)
+		usd := parseConsoleGoUSD(um[1])
+		if usd <= 0 { // 免费模型的 ∞ 不是金额，跳过（走 GetPerModel 回退）
+			continue
+		}
 		if _, exists := out[key]; !exists {
 			out[key] = usd
 		}
@@ -277,6 +288,27 @@ func parseConsoleModels(html string) map[string]float64 {
 		}
 	}
 	return out
+}
+
+// parseConsoleGoUSD 从 usage 单元格取 Go 套餐金额，不误取 Go Plus 的值。
+func parseConsoleGoUSD(cell string) float64 {
+	if mm := reConsoleGoSR.FindStringSubmatch(cell); mm != nil {
+		var usd float64
+		if _, err := fmt.Sscan(mm[1], &usd); err == nil && usd > 0 {
+			return usd
+		}
+	}
+	// 回退：只取 Go 列可见文本（Go Plus 起点之前），去标签后匹配首个 $ 金额。
+	if idx := strings.Index(cell, `data-plan="go-plus"`); idx >= 0 {
+		cell = cell[:idx]
+	}
+	if mm := reConsoleUSD.FindStringSubmatch(stripTags(cell)); mm != nil {
+		var usd float64
+		if _, err := fmt.Sscan(mm[1], &usd); err == nil {
+			return usd
+		}
+	}
+	return 0
 }
 
 func stripTags(s string) string {

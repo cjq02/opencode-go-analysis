@@ -151,6 +151,43 @@ func TestParseConsoleModels(t *testing.T) {
 	}
 }
 
+// 2026-12 Console 页把金额包进多层 span，旧正则（$ 紧跟 current-value）全部失配，
+// 导致 GetPerModel 回退到 $60。 sr-only 文本 / Go 列可见文本都要能取到 Go 值。
+func TestParseConsoleModelsNestedSpans(t *testing.T) {
+	row := func(model, goVal, plusVal string, srOnly bool) string {
+		s := `<tr data-model="` + model + `" data-layer="model-row"><td data-allowance-type="usage"><div>` +
+			`<span data-plan="go"><span data-layer="current-value"><span><span>` + goVal + `</span></span></span></span>` +
+			`<span data-plan="go-plus"><span data-layer="current-value"><span><span>` + plusVal + `</span></span></span></span>`
+		if srOnly {
+			s += `</div><span class="sr-only">Go: ` + goVal + `; Go Plus: ` + plusVal + `</span>`
+		}
+		return s + `</td></tr>`
+	}
+	html := `<table><tbody>` +
+		row("deepseek-v4.1-flash", "$100", "$200", true) +
+		row("hy4-flash", "$100", "$200", true) +
+		row("hy4", "$60", "$240", true) +
+		row("omen-alpha", "$100", "$200", false) + // 无 sr-only：回退取 Go 列可见值
+		row("beam-free", "∞", "∞", false) + // 免费模型无金额，应跳过
+		`</tbody></table>`
+	got := parseConsoleModels(html)
+	for model, want := range map[string]float64{
+		"deepseek-v4.1-flash": 100,
+		"hy4-flash":           100,
+		"hy4":                 60,
+		"omen-alpha":          100, // 不能误取 Go Plus 的 $200
+	} {
+		if v := got[model]; v != want {
+			t.Errorf("parseConsoleModels[%q] = %v, want %v (all=%v)", model, v, want, got)
+		}
+	}
+	for _, free := range []string{"beam-free"} {
+		if v, ok := got[free]; ok {
+			t.Errorf("免费模型 %q 不应写入额度表，得到 %v", free, v)
+		}
+	}
+}
+
 // 2026-11 文档改为 "The 5-hour limit is 20% ... The weekly limit is 50% ..."。
 func TestParseNewPctWording(t *testing.T) {
 	html := `<p>The <strong>5-hour limit</strong> is 20% of your monthly allowance.</p>` +
