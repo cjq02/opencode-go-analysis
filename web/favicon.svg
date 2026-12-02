@@ -1,26 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="opencode 用量分析">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="opencode 用量分析">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4f46e5"/>
-      <stop offset="1" stop-color="#7c3aed"/>
+      <stop offset="0" stop-color="#111827"/>
+      <stop offset=".52" stop-color="#312e81"/>
+      <stop offset="1" stop-color="#6d28d9"/>
     </linearGradient>
-    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".26"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="gloss" cx=".18" cy=".12" r=".9">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".22"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    <radialGradient id="halo" cx=".82" cy=".12" r=".85">
+      <stop offset="0" stop-color="#a5b4fc" stop-opacity=".65"/>
+      <stop offset=".5" stop-color="#818cf8" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset=".55" stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="reflect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c7d2fe" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#c7d2fe" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".26"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".5"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".2"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="64" height="64" rx="16"/></clipPath>
   </defs>
 
-  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
-  <rect width="64" height="64" rx="16" fill="url(#gloss)"/>
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="none" stroke="#ffffff" stroke-opacity=".18"/>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="url(#bg)"/>
+    <rect width="64" height="64" fill="url(#halo)"/>
+    <ellipse cx="32" cy="57" rx="27" ry="11" fill="#4f46e5" opacity=".32"/>
 
-  <path d="M12 45 L24 33 L34 39 L50 21 L50 52 L12 52 Z" fill="url(#area)"/>
-  <path d="M12 45 L24 33 L34 39 L50 21" fill="none" stroke="#ffffff" stroke-width="6"
-        stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="50" cy="21" r="7" fill="#ffffff" opacity=".22"/>
-  <circle cx="50" cy="21" r="4.4" fill="#ffffff"/>
+    <!-- 基准线与倒影 -->
+    <rect x="10" y="54" width="44" height="1.5" rx=".75" fill="#fff" opacity=".2"/>
+    <g opacity=".4">
+      <rect x="13" y="56" width="10" height="10" rx="3" fill="url(#reflect)"/>
+      <rect x="27" y="56" width="10" height="14" rx="3" fill="url(#reflect)"/>
+      <rect x="41" y="56" width="10" height="18" rx="3" fill="url(#reflect)"/>
+    </g>
+
+    <!-- 递增柱体 + 顶部高光 -->
+    <g>
+      <rect x="13" y="37" width="10" height="17" rx="3.5" fill="url(#bar)" opacity=".92"/>
+      <rect x="27" y="29" width="10" height="25" rx="3.5" fill="url(#bar)"/>
+      <rect x="41" y="18" width="10" height="36" rx="3.5" fill="url(#bar)"/>
+      <g stroke="#fff" stroke-opacity=".55" stroke-width="1.2" stroke-linecap="round">
+        <path d="M16 38.5 H20"/>
+        <path d="M30 30.5 H34"/>
+        <path d="M44 19.5 H48"/>
+      </g>
+    </g>
+
+    <!-- 上升曲线与峰值光点 -->
+    <path d="M18 33 L32 24 L46 13" fill="none" stroke="#fff" stroke-opacity=".9"
+          stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="46" cy="13" r="7" fill="#fff" opacity=".2"/>
+    <circle cx="46" cy="13" r="3.4" fill="#fff"/>
+
+    <path d="M0 0 H64 V22 C44 34 20 30 0 16 Z" fill="url(#shine)"/>
+  </g>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
 </svg>
