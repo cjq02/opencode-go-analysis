@@ -417,18 +417,27 @@ func digitSepVariant(s string) string {
 	return reDigitDash.ReplaceAllString(s, "$1.$2")
 }
 
-// GetPerModel 返回归一化后的按模型额度，未命中则回退 monthly 通用额度
-func (q Quota) GetPerModel(model string) float64 {
+// LookupPerModel 按与 GetPerModel 相同的顺序查找抓取到的额度表。
+// ok=false 表示未取到该模型额度，调用方需要显式提示，不能静默回退。
+func (q Quota) LookupPerModel(model string) (float64, bool) {
 	key := normalizeModel(model)
 	if v, ok := q.PerModel[key]; ok {
-		return v
+		return v, true
 	}
 	// 尝试去掉版本号后的匹配，如 deepseek-v4-flash
 	if v, ok := q.PerModel[strings.ToLower(model)]; ok {
-		return v
+		return v, true
 	}
 	// digit.digit ↔ digit-digit 变体（claude-haiku-5-5 ↔ claude-haiku-5.5）
 	if v, ok := q.PerModel[digitSepVariant(key)]; ok {
+		return v, true
+	}
+	return 0, false
+}
+
+// GetPerModel 返回归一化后的按模型额度，未命中则回退 monthly 通用额度
+func (q Quota) GetPerModel(model string) float64 {
+	if v, ok := q.LookupPerModel(model); ok {
 		return v
 	}
 	if q.Monthly != 0 {

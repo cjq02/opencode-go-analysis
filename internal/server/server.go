@@ -453,19 +453,56 @@ func fetchQuotaIfStale(ctx context.Context) (*quota.Quota, error) {
 	}
 	q, err := quota.Fetch(ctx)
 	if err != nil {
+		quotaMu.Lock()
+		quotaFetchErr = err
+		quotaFetchErrAt = time.Now()
+		quotaMu.Unlock()
 		return nil, err
 	}
 	quotaMu.Lock()
 	currentQuota = q
 	quotaFetchedAt = time.Now()
+	quotaFetchErr = nil
+	quotaFetchErrAt = time.Time{}
 	quotaMu.Unlock()
 	return &q, nil
+}
+
+// setQuotaFetchError 记录手动刷新额度的失败，供页面“周期额度”标识使用。
+func setQuotaFetchError(err error) {
+	quotaMu.Lock()
+	quotaFetchErr = err
+	quotaFetchErrAt = time.Now()
+	quotaMu.Unlock()
+}
+
+// quotaAlertText 返回“周期额度”的健康提示；空串表示正常。
+// 失败/兜底必须显式可见，否则解析失效时页面只是悄悄显示 $60，用户无法及时发现。
+func quotaAlertText(fallback int, fetchedAt time.Time, lastErr error, lastErrAt time.Time, now time.Time) string {
+	switch {
+	case lastErr != nil:
+		msg := lastErr.Error()
+		if r := []rune(msg); len(r) > 80 {
+			msg = string(r[:80]) + "…"
+		}
+		return fmt.Sprintf("⚠ 额度刷新失败（%s）：%s；显示上次成功值", lastErrAt.Format("15:04"), msg)
+	case fetchedAt.IsZero():
+		return "⚠ 额度尚未成功获取，当前为内置兜底值"
+	case fallback > 0:
+		return fmt.Sprintf("⚠ %d 个模型未取到额度，显示 $60 兜底值", fallback)
+	case now.Sub(fetchedAt) >= quotaRefreshEvery:
+		return fmt.Sprintf("⚠ 额度已超过 24h 未更新（上次 %s）", fetchedAt.Format("15:04"))
+	default:
+		return ""
+	}
 }
 
 // 额度默认来自 https://opencode.ai/docs/zh-cn/go/#使用限制，启动时与每次抓取时按周期刷新
 var currentQuota = quota.Default
 var quotaMu sync.RWMutex
 var quotaFetchedAt time.Time // 上次额度抓取成功时间（零值表示从未抓取）
+var quotaFetchErr error      // 最近一次额度抓取失败原因；成功时清空
+var quotaFetchErrAt time.Time
 
 var currentSub *subscription.Info
 var subMu sync.RWMutex
@@ -480,6 +517,7 @@ type QuotaRow struct {
 	InputTokens       int64
 	Per100M           float64 // $ per 100M input tokens
 	QuotaUSD          float64 // 当月按模型额度（来自文档“使用额度”列）
+	QuotaFallback     bool    // 未从额度表取到该模型，QuotaUSD 是通用兜底值
 	MaxTokens5h       int64
 	MaxTokensWeekly   int64
 	MaxTokensMonthly  int64
@@ -541,6 +579,9 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	peakLabels, peakCosts, offCosts := peakChartData(peakRows)
 	quotaMu.RLock()
 	qForTpl := currentQuota
+	quotaFetchedAtSnapshot := quotaFetchedAt
+	quotaErrSnapshot := quotaFetchErr
+	quotaErrAtSnapshot := quotaFetchErrAt
 	quotaMu.RUnlock()
 	if qForTpl.FiveHour == 0 {
 		qForTpl = quota.Default
@@ -595,6 +636,13 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	}
 	qLabels, q5h, qWeekly, qMonthly := quotaChartData(quotaRows)
 	quotaSummary := buildQuotaSummary(quotaRows, qForTpl)
+	fallbackCount := 0
+	for _, r := range quotaRows {
+		if r.QuotaFallback {
+			fallbackCount++
+		}
+	}
+	quotaAlert := quotaAlertText(fallbackCount, quotaFetchedAtSnapshot, quotaErrSnapshot, quotaErrAtSnapshot, time.Now())
 	if subForTpl != nil && subForTpl.Access() {
 		// 已用占比以官方 Go 套餐月用量为准（与 /console/wrk_.../go 页一致）：
 		// usedMicroCents/limitMicroCents，均为 1e-8 美元。
@@ -705,6 +753,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 		"DailyRows":        dailyTableRows,
 		"PeakRows":         peakRows,
 		"Quota":            qForTpl,
+		"QuotaAlert":       quotaAlert,
 		"QuotaMonth":       quotaMonth,
 		"QuotaRows":        quotaRows,
 		"QuotaSummary":     quotaSummary,
@@ -756,12 +805,15 @@ func (s *Server) handleQuotaRefresh(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	q, err := quota.Fetch(ctx)
 	if err != nil {
+		setQuotaFetchError(err)
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadGateway)
 		return
 	}
 	quotaMu.Lock()
 	currentQuota = q
 	quotaFetchedAt = time.Now()
+	quotaFetchErr = nil
+	quotaFetchErrAt = time.Time{}
 	quotaMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(q)
@@ -875,7 +927,10 @@ func quotaEstimate(monthRows []struct {
 		if q.FiveHour == 0 {
 			q = quota.Default
 		}
-		monthlyQuota := q.GetPerModel(r.Model)
+		monthlyQuota, hasQuota := q.LookupPerModel(r.Model)
+		if !hasQuota {
+			monthlyQuota = q.GetPerModel(r.Model) // 通用兜底，页面会标出
+		}
 		// DeepSeek 峰/谷按文档单价 + 文档典型请求结构换算满额 tokens（口径同 quotaEstimateFromBreakdown）。
 		docPer100M, docMaxMonthly, isDocPriced := quota.DeepSeekEstimate(r.Model, monthlyQuota)
 		if isDocPriced {
@@ -909,6 +964,7 @@ func quotaEstimate(monthRows []struct {
 			InputTokens:       r.InputTokens,
 			Per100M:           per100M,
 			QuotaUSD:          monthlyQuota,
+			QuotaFallback:     !hasQuota,
 			MaxTokens5h:       max5h,
 			MaxTokensWeekly:   maxWeekly,
 			MaxTokensMonthly:  maxMonthly,
@@ -1200,7 +1256,10 @@ func quotaEstimateCycle(cycleRows []struct {
 		if q.FiveHour == 0 {
 			q = quota.Default
 		}
-		monthlyQuota := q.GetPerModel(r.Model)
+		monthlyQuota, hasQuota := q.LookupPerModel(r.Model)
+		if !hasQuota {
+			monthlyQuota = q.GetPerModel(r.Model) // 通用兜底，页面会标出
+		}
 		// DeepSeek 峰/谷按文档单价 + 文档典型请求结构换算满额 tokens（口径同 quotaEstimateFromBreakdown）。
 		docPer100M, docMaxMonthly, isDocPriced := quota.DeepSeekEstimate(r.Model, monthlyQuota)
 		if isDocPriced {
@@ -1234,6 +1293,7 @@ func quotaEstimateCycle(cycleRows []struct {
 			InputTokens:       r.InputTokens,
 			Per100M:           per100M,
 			QuotaUSD:          monthlyQuota,
+			QuotaFallback:     !hasQuota,
 			MaxTokens5h:       max5h,
 			MaxTokensWeekly:   maxWeekly,
 			MaxTokensMonthly:  maxMonthly,
@@ -1296,8 +1356,11 @@ func quotaEstimateFromBreakdown(bd *subscription.Breakdown, cycleRows []struct {
 			return QuotaRow{}, false
 		}
 		per100M := costUSD / float64(inputTokens) * 1e8
-		// 周期额度取文档的每模型每月配额（GetPerModel 会去掉 " （Peak）" 后缀，峰/谷同额度）。
-		monthlyQuotaUSD := q.GetPerModel(displayModel)
+		// 周期额度取文档的每模型每月配额（LookupPerModel 会去掉 " （Peak）" 后缀，峰/谷同额度）。
+		monthlyQuotaUSD, hasQuota := q.LookupPerModel(displayModel)
+		if !hasQuota {
+			monthlyQuotaUSD = q.GetPerModel(displayModel) // 通用兜底，页面会标出
+		}
 		// DeepSeek 峰/谷按文档单价 + 文档典型请求结构换算满额 tokens：
 		// 若沿用实际混合成本，峰时更高的缓存命中率会抵消 2 倍峰价，两行满额几乎相同。
 		docPer100M, docMaxMonthly, isDocPriced := quota.DeepSeekEstimate(displayModel, monthlyQuotaUSD)
@@ -1330,6 +1393,7 @@ func quotaEstimateFromBreakdown(bd *subscription.Breakdown, cycleRows []struct {
 			InputTokens:       inputTokens,
 			Per100M:           per100M,
 			QuotaUSD:          monthlyQuotaUSD,
+			QuotaFallback:     !hasQuota,
 			MaxTokens5h:       max5h,
 			MaxTokensWeekly:   maxWeekly,
 			MaxTokensMonthly:  maxMonthly,

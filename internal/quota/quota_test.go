@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+// 未取到额度时必须能区分“命中”与“兜底”，页面据此显示 ⚠ 标识。
+func TestLookupPerModel(t *testing.T) {
+	q := Quota{Monthly: 60, PerModel: map[string]float64{
+		"hy4-flash":           100,
+		"deepseek-v4.1-flash": 100,
+	}}
+	if v, ok := q.LookupPerModel("hy4-flash"); !ok || v != 100 {
+		t.Errorf("LookupPerModel(hy4-flash) = %v, %v, want 100, true", v, ok)
+	}
+	if v, ok := q.LookupPerModel("unknown-model"); ok || v != 0 {
+		t.Errorf("LookupPerModel(unknown) = %v, %v, want 0, false", v, ok)
+	}
+	if v, ok := q.LookupPerModel("DeepSeek V4.1 Flash （Peak）"); !ok || v != 100 {
+		t.Errorf("LookupPerModel(Peak) = %v, %v, want 100, true", v, ok)
+	}
+	if got := q.GetPerModel("unknown-model"); got != 60 {
+		t.Errorf("GetPerModel(unknown) = %v, want 60 fallback", got)
+	}
+}
+
 // 跨行毒化回归：旧正则的 .*? 会跨 </tr> 抓到别行的值
 // （曾把 DeepSeek V4.1 Flash 解析成 Peak 行输入价 0.3）。
 // 逐行解析后，普通行与加成行相邻也不得互相污染。
