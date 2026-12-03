@@ -782,6 +782,18 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 		"Quota5hJSON":      mustJSON(q5h),
 		"QuotaWeeklyJSON":  mustJSON(qWeekly),
 		"QuotaMonthlyJSON": mustJSON(qMonthly),
+		// 浏览器收到 SSE 抓取完成事件后，用这份数据就地更新图表，无需整页刷新。
+		"ChartDataJSON": mustJSON(map[string]any{
+			"mLabels": monthLabels, "mCosts": monthCosts, "mCounts": monthCounts,
+			"modLabels": modelLabels, "modCosts": modelCosts,
+			"cLabels": cacheLabels, "cIn": cacheInput, "cRd": cacheRead, "cWr": cacheWrite,
+			"dLabels": dailyLabels, "dCosts": dailyCosts,
+			"pLabels": peakLabels, "pCosts": peakCosts, "oCosts": offCosts,
+			"qLabels": qLabels, "q5h": q5h, "qWeekly": qWeekly, "qMonthly": qMonthly,
+			"q5hLabel":      fmt.Sprintf("5h $%.0f", qForTpl.FiveHour),
+			"qWeeklyLabel":  fmt.Sprintf("周 $%.0f", qForTpl.Weekly),
+			"qMonthlyLabel": fmt.Sprintf("月 $%.0f", qForTpl.Monthly),
+		}),
 	}
 }
 

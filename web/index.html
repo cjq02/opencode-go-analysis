@@ -100,7 +100,7 @@ tr:hover td{background:#fafafa}
 </div></div>
 <div id="tab-quota" class="tab"><div class="card">
   <div class="card-head"><h2>满额预估 — {{.QuotaMonth}} 订阅周期单价 · 额度: 5h ${{.Quota.FiveHour}} / 周 ${{.Quota.Weekly}} / 月 ${{.Quota.Monthly}} {{if .QuotaAlert}}<span style="color:#b91c1c;font-size:12px;font-weight:600" title="额度获取状态">{{.QuotaAlert}}</span>{{end}} <span class="badge">tokens = 额度 / 单价</span> <button onclick="refreshQuota()" style="margin-left:8px;padding:4px 10px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:12px">刷新额度</button> <button onclick="refreshSub()" style="padding:4px 10px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:12px">刷新订阅</button> <span id="quotaStatus" style="font-size:12px;color:#6b7280"></span></h2><div class="view-switch"><button id="btn-quota-chart" onclick="switchView('quota','chart')">图表</button><button id="btn-quota-table" class="active" onclick="switchView('quota','table')">表格</button><button id="btn-quota-share" onclick="switchView('quota','share')">分享</button></div><div style="display:flex;gap:8px;align-items:center;margin-left:auto"><span id="shareStatus" style="font-size:11px;color:#6b7280"></span><button onclick="downloadQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:11px;font-weight:600;color:#374151"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 下载</button><button onclick="publishQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:0;border-radius:999px;background:linear-gradient(135deg,#ff2442 0%,#ff4d6a 100%);color:#fff;cursor:pointer;font-size:11px;font-weight:700"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> 发布</button></div></div>
-  {{if .Subscription}}<div class="note" style="margin-bottom:10px;padding:8px 10px;background:#f9fafb;border:1px solid #f3f4f6;border-radius:8px">订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}} · 官方用量 5h <span title="${{printf "%.2f" .Subscription.FiveHour.UsedUSD}} / ${{printf "%.2f" .Subscription.FiveHour.LimitUSD}}">${{printf "%.2f" .Subscription.FiveHour.UsedUSD}}/${{printf "%.0f" .Subscription.FiveHour.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.FiveHour.UsedPercent}}） · 周 <span title="${{printf "%.2f" .Subscription.Weekly.UsedUSD}} / ${{printf "%.2f" .Subscription.Weekly.LimitUSD}}">${{printf "%.2f" .Subscription.Weekly.UsedUSD}}/${{printf "%.0f" .Subscription.Weekly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Weekly.UsedPercent}}） · 月 <span title="${{printf "%.2f" .Subscription.Monthly.UsedUSD}} / ${{printf "%.2f" .Subscription.Monthly.LimitUSD}}">${{printf "%.2f" .Subscription.Monthly.UsedUSD}}/${{printf "%.0f" .Subscription.Monthly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Monthly.UsedPercent}}） · 重置 5h {{.Subscription.FiveHour.ResetInSec}}s / 周 {{.Subscription.Weekly.ResetInSec}}s / 月 {{.Subscription.Monthly.ResetInSec}}s · DB 按单价估算，已用tokens与官方计数口径不同，仅作参考</div>{{end}}
+  {{if .Subscription}}<div id="quota-sub-note" class="note" style="margin-bottom:10px;padding:8px 10px;background:#f9fafb;border:1px solid #f3f4f6;border-radius:8px">订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}} · 官方用量 5h <span title="${{printf "%.2f" .Subscription.FiveHour.UsedUSD}} / ${{printf "%.2f" .Subscription.FiveHour.LimitUSD}}">${{printf "%.2f" .Subscription.FiveHour.UsedUSD}}/${{printf "%.0f" .Subscription.FiveHour.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.FiveHour.UsedPercent}}） · 周 <span title="${{printf "%.2f" .Subscription.Weekly.UsedUSD}} / ${{printf "%.2f" .Subscription.Weekly.LimitUSD}}">${{printf "%.2f" .Subscription.Weekly.UsedUSD}}/${{printf "%.0f" .Subscription.Weekly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Weekly.UsedPercent}}） · 月 <span title="${{printf "%.2f" .Subscription.Monthly.UsedUSD}} / ${{printf "%.2f" .Subscription.Monthly.LimitUSD}}">${{printf "%.2f" .Subscription.Monthly.UsedUSD}}/${{printf "%.0f" .Subscription.Monthly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Monthly.UsedPercent}}） · 重置 5h {{.Subscription.FiveHour.ResetInSec}}s / 周 {{.Subscription.Weekly.ResetInSec}}s / 月 {{.Subscription.Monthly.ResetInSec}}s · DB 按单价估算，已用tokens与官方计数口径不同，仅作参考</div>{{end}}
   <div id="pane-quota-chart" class="pane"><canvas id="chart-quota"></canvas><p class="note">按订阅周期各模型实际单价（成本/输入tokens）换算满额可用输入 tokens（含缓存），周期来自 GO 订阅重置时间。DeepSeek 已按峰/谷拆分为两行：峰为周一至周五 北京时间 09-12 / 14-18，满额 tokens 按文档单价与典型请求结构估算，文档峰价约谷价 2 倍（V4.1 Flash 谷 $0.15/M / 峰 $0.30/M，V4 Pro 谷 $0.66/M / 峰 $1.32/M）。</p></div>
   <div id="pane-quota-table" class="pane active">
   <div style="margin-bottom:12px;padding:12px 14px;background:#f9fafb;border:1px solid #f3f4f6;border-radius:10px;font-size:13px">
@@ -184,6 +184,7 @@ tr:hover td{background:#fafafa}
   </div></div>
 </div></div>
 </main>
+<script id="chart-data" type="application/json">{{.ChartDataJSON}}</script>
 <script>
 function changeMonth(v){const u=new URL(location.href);u.searchParams.set('month',v);location.href=u.toString()}
 async function doFetch(){const btn=document.getElementById('fetchBtn'),st=document.getElementById('fetchStatus');btn.disabled=true;btn.textContent='抓取中…';st.textContent='请求中…';try{const r=await fetch('/api/fetch',{method:'POST'});const t=await r.text();let j={};try{j=JSON.parse(t)}catch{/* 非 JSON 的纯文本报错 */}if(!r.ok) throw new Error(j.error||t||('HTTP '+r.status));st.textContent=`新增 ${j.added} 条, 共 ${j.total} 条`;setTimeout(()=>location.reload(),1200)}catch(e){const hint=(e instanceof TypeError)?'（网络不通：确认浏览器地址与服务端口一致且服务在运行）':'';st.textContent='失败: '+e.message+hint;btn.disabled=false;btn.textContent='增量抓取'}}
@@ -211,24 +212,79 @@ function sortTable(th){
     return asc?av.localeCompare(bv):bv.localeCompare(av);
   }).forEach(r=>tbody.appendChild(r));
 }
-const mLabels={{.MonthLabelsJSON}}, mCosts={{.MonthCostsJSON}}, mCounts={{.MonthCountsJSON}};
-const modLabels={{.ModelLabelsJSON}}, modCosts={{.ModelCostsJSON}};
-const cLabels={{.CacheLabelsJSON}}, cIn={{.CacheInputJSON}}, cRd={{.CacheReadJSON}}, cWr={{.CacheWriteJSON}};
-const dLabels={{.DailyLabelsJSON}}, dCosts={{.DailyCostsJSON}};
-const pLabels={{.PeakLabelsJSON}}, pCosts={{.PeakCostsJSON}}, oCosts={{.OffCostsJSON}};
-const qLabels={{.QuotaLabelsJSON}}, q5h={{.Quota5hJSON}}, qWeekly={{.QuotaWeeklyJSON}}, qMonthly={{.QuotaMonthlyJSON}};
+const chartData=JSON.parse(document.getElementById('chart-data').textContent);
+const mLabels=chartData.mLabels, mCosts=chartData.mCosts, mCounts=chartData.mCounts;
+const modLabels=chartData.modLabels, modCosts=chartData.modCosts;
+const cLabels=chartData.cLabels, cIn=chartData.cIn, cRd=chartData.cRd, cWr=chartData.cWr;
+const dLabels=chartData.dLabels, dCosts=chartData.dCosts;
+const pLabels=chartData.pLabels, pCosts=chartData.pCosts, oCosts=chartData.oCosts;
+const qLabels=chartData.qLabels, q5h=chartData.q5h, qWeekly=chartData.qWeekly, qMonthly=chartData.qMonthly;
 new Chart(document.getElementById('chart-month'),{type:'bar',data:{labels:mLabels,datasets:[{label:'成本 $',data:mCosts,yAxisID:'y',type:'line',borderColor:'#4f46e5',tension:.3},{label:'调用次数',data:mCounts,yAxisID:'y1',backgroundColor:'#e0e7ff'}]},options:{responsive:true,interaction:{mode:'index',intersect:false},scales:{y:{type:'linear',position:'left'},y1:{type:'linear',position:'right',grid:{drawOnChartArea:false}}}}});
 new Chart(document.getElementById('chart-model'),{type:'bar',data:{labels:modLabels,datasets:[{label:'成本 $',data:modCosts,backgroundColor:'#6366f1'}]},options:{responsive:true,plugins:{legend:{display:false}}}});
 new Chart(document.getElementById('chart-cache'),{type:'bar',data:{labels:cLabels,datasets:[{label:'输入（未命中）',data:cIn,backgroundColor:'#fca5a5'},{label:'缓存读取',data:cRd,backgroundColor:'#86efac'},{label:'缓存写入',data:cWr,backgroundColor:'#93c5fd'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
 new Chart(document.getElementById('chart-daily'),{type:'bar',data:{labels:dLabels,datasets:[{label:'每日成本 $',data:dCosts,backgroundColor:'#0ea5e9'}]},options:{responsive:true}});
 new Chart(document.getElementById('chart-peak'),{type:'bar',data:{labels:pLabels,datasets:[{label:'峰成本',data:pCosts,backgroundColor:'#f59e0b'},{label:'谷成本',data:oCosts,backgroundColor:'#10b981'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
 new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabels,datasets:[{label:'5h ${{.Quota.FiveHour}}',data:q5h,backgroundColor:'#fca5a5'},{label:'周 ${{.Quota.Weekly}}',data:qWeekly,backgroundColor:'#86efac'},{label:'月 ${{.Quota.Monthly}}',data:qMonthly,backgroundColor:'#93c5fd'}]},options:{responsive:true,scales:{x:{stacked:false},y:{beginAtZero:true}}}});
-/* 定时抓取完成后经 SSE 推送：就地刷新“数据截至/总条数”，新增时提示刷新 */
+/* 定时抓取完成后经 SSE 推送：就地更新所有数据区块，不整页刷新 */
 (function(){
   if(!window.EventSource) return;
   function applyNumbers(d){
     if(d.dataUntil){const el=document.getElementById('hdrUntil');if(el) el.textContent=d.dataUntil}
     if(d.totalText){const el=document.getElementById('hdrTotal');if(el) el.textContent=d.totalText}
+  }
+  function patchCharts(cd){
+    const set=function(id,labelsKey,series){
+      const c=window.Chart&&Chart.getChart(id);if(!c) return;
+      if(cd[labelsKey]!==undefined) c.data.labels=cd[labelsKey];
+      series.forEach(function(p){if(cd[p[0]]!==undefined) c.data.datasets[p[1]].data=cd[p[0]]});
+      c.update('none');
+    };
+    set('chart-month','mLabels',[['mCosts',0],['mCounts',1]]);
+    set('chart-model','modLabels',[['modCosts',0]]);
+    set('chart-cache','cLabels',[['cIn',0],['cRd',1],['cWr',2]]);
+    set('chart-daily','dLabels',[['dCosts',0]]);
+    set('chart-peak','pLabels',[['pCosts',0],['oCosts',1]]);
+    set('chart-quota','qLabels',[['q5h',0],['qWeekly',1],['qMonthly',2]]);
+    const qc=window.Chart&&Chart.getChart('chart-quota');
+    if(qc){
+      if(cd.q5hLabel) qc.data.datasets[0].label=cd.q5hLabel;
+      if(cd.qWeeklyLabel) qc.data.datasets[1].label=cd.qWeeklyLabel;
+      if(cd.qMonthlyLabel) qc.data.datasets[2].label=cd.qMonthlyLabel;
+    }
+  }
+  let refreshing=false, pending=false;
+  function replaceWith(sel,doc){
+    const cur=document.querySelector(sel), fresh=doc.querySelector(sel);
+    if(cur&&fresh) cur.innerHTML=fresh.innerHTML;
+  }
+  async function refreshData(){
+    if(refreshing){pending=true;return false}
+    refreshing=true;
+    try{
+      const r=await fetch('/',{cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const doc=new DOMParser().parseFromString(await r.text(),'text/html');
+      // 只换 tbody：表头、视图切换按钮和当前页签状态都保持不变
+      ['#pane-month-table tbody','#pane-model-table tbody','#pane-monthModel-table tbody',
+       '#pane-cache-table tbody','#pane-daily-table tbody','#pane-peak-table tbody',
+       '#pane-quota-table tbody'].forEach(function(s){replaceWith(s,doc)});
+      // 满额预估：汇总数字与进度条、标题（额度告警）、订阅说明、分享卡片
+      replaceWith('#pane-quota-table > div:first-child',doc);
+      replaceWith('#tab-quota .card-head h2',doc);
+      replaceWith('#shareCard',doc);
+      replaceWith('#shareText',doc);
+      const curNote=document.getElementById('quota-sub-note'), freshNote=doc.getElementById('quota-sub-note');
+      if(curNote&&freshNote) curNote.outerHTML=freshNote.outerHTML;
+      else if(curNote&&!freshNote) curNote.remove();
+      else if(!curNote&&freshNote){const card=document.querySelector('#tab-quota .card');if(card) card.insertBefore(document.importNode(freshNote,true),card.children[1])}
+      const u=doc.getElementById('hdrUntil'), t=doc.getElementById('hdrTotal');
+      if(u) document.getElementById('hdrUntil').textContent=u.textContent;
+      if(t) document.getElementById('hdrTotal').textContent=t.textContent;
+      const cdEl=doc.getElementById('chart-data');
+      if(cdEl){try{patchCharts(JSON.parse(cdEl.textContent))}catch(_){}}
+      return true;
+    }catch(e){return false}
+    finally{refreshing=false;if(pending){pending=false;refreshData()}}
   }
   const es=new EventSource('/api/events');
   es.addEventListener('state',function(e){try{applyNumbers(JSON.parse(e.data))}catch(_){}});
@@ -236,9 +292,13 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
     let d;try{d=JSON.parse(e.data)}catch(_){return}
     applyNumbers(d);
     const s=document.getElementById('liveStatus');if(!s) return;
+    const added=Number(d.added)||0;
     if(d.error){s.style.color='#b91c1c';s.textContent='定时抓取失败：'+d.error;return}
-    s.style.color='';
-    if(d.added>0){s.innerHTML='新增 '+Number(d.added)+' 条，<a href="#" onclick="location.reload();return false" style="color:#4f46e5;text-decoration:underline">刷新查看</a>'}
+    s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在更新…';
+    refreshData().then(function(ok){
+      if(ok){s.style.color='#059669';s.textContent='已自动更新 · 新增 '+added+' 条'}
+      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="location.reload();return false" style="color:#4f46e5;text-decoration:underline">刷新查看</a>'}
+    });
   });
 })();
 </script>
