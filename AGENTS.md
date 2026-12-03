@@ -17,13 +17,13 @@
          Select-Object ProcessId, ParentProcessId, Name, CommandLine
      ```
   2. 停掉旧进程（`Stop-Process -Force`），确认端口已释放。
-  3. 用原参数重新启动（后台常驻，日志重定向到临时文件）：
+  3. 用 `scripts\serve-bg.ps1` 在后台无窗口启动（脚本内含停旧进程、释放端口、日志重定向）：
      ```powershell
-     Start-Process go -ArgumentList 'run','./cmd/server','-addr',':18080' `
-         -WorkingDirectory <repo> `
-         -RedirectStandardOutput "$env:TEMP\opencode-serve.out" `
-         -RedirectStandardError  "$env:TEMP\opencode-serve.err"
+     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\serve-bg.ps1 -Port 18080
      ```
+     **启动命令必须带 `-WindowStyle Hidden`**（脚本里已带）：否则 `Start-Process` 会给 `go.exe` 开一个
+     空的控制台窗口，用户关掉它就会连带杀掉服务。启动后 `go.exe` / `server.exe` 的
+     `MainWindowHandle` 都应为 0，桌面上不应出现任何新窗口。
   4. 验证：端口在监听，且日志出现 `listening on :18080` 与 `定时抓取已启用：每 ... 一次`。
 - 如果旧实例是 VS Code 任务终端拉起的，重启后那个任务会显示进程退出，属正常：
   用户下次运行该任务时，`scripts\serve.ps1` 会先释放端口再接管，不会冲突。
