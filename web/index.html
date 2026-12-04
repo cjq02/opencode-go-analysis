@@ -334,15 +334,11 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
   es.addEventListener('state',function(e){try{applyNumbers(JSON.parse(e.data))}catch(_){}});
   es.addEventListener('fetch',function(e){
     let d;try{d=JSON.parse(e.data)}catch(_){return}
-    applyNumbers(d);
-    const s=document.getElementById('liveStatus');if(!s) return;
+    const s=document.getElementById('liveStatus');
+    if(d.error){if(s){s.style.color='#b91c1c';s.textContent='定时抓取失败：'+d.error}return}
     const added=Number(d.added)||0;
-    if(d.error){s.style.color='#b91c1c';s.textContent='定时抓取失败：'+d.error;return}
-    s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在更新…';
-    refreshData().then(function(ok){
-      if(ok){s.style.color='#059669';s.textContent='已自动更新 · 新增 '+added+' 条'}
-      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试更新</a>'}
-    });
+    if(s){s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在刷新…'}
+    setTimeout(function(){location.reload()},300);
   });
 })();
 </script>
