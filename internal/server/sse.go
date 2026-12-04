@@ -16,12 +16,13 @@ const sseHeartbeat = 25 * time.Second
 
 // livePayload 是推给浏览器的抓取结果快照（字段都按展示需要预格式化）。
 type livePayload struct {
-	At        string `json:"at"`              // 上次抓取时刻 HH:MM
-	Added     int64  `json:"added"`           // 本次新增条数
-	Total     int64  `json:"total"`           // 当前总条数
-	TotalText string `json:"totalText"`       // 千分位格式，直接展示
-	DataUntil string `json:"dataUntil"`       // 最新一条记录时间（“数据截至”）
-	Err       string `json:"error,omitempty"` // 上次抓取失败原因
+	At        string `json:"at"`               // 上次抓取时刻 HH:MM
+	Added     int64  `json:"added"`            // 本次新增条数
+	Total     int64  `json:"total"`            // 当前总条数
+	TotalText string `json:"totalText"`        // 千分位格式，直接展示
+	DataUntil string `json:"dataUntil"`        // 最新一条记录时间（“数据截至”）
+	Source    string `json:"source,omitempty"` // scheduled / manual，页面区分错误文案
+	Err       string `json:"error,omitempty"`  // 上次抓取失败原因
 }
 
 // sseHub 向所有 /api/events 连接广播；慢客户端丢弃本轮，绝不阻塞抓取。
@@ -111,6 +112,7 @@ func (s *Server) liveJSON() []byte {
 		Total:     total,
 		TotalText: format.Thousands(total),
 		DataUntil: until,
+		Source:    fi.Source,
 		Err:       fi.Err,
 	}
 	if !fi.At.IsZero() {

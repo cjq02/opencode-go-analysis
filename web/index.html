@@ -335,7 +335,7 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
   es.addEventListener('fetch',function(e){
     let d;try{d=JSON.parse(e.data)}catch(_){return}
     const s=document.getElementById('liveStatus');
-    if(d.error){if(s){s.style.color='#b91c1c';s.textContent='定时抓取失败：'+d.error}return}
+    if(d.error){if(s){s.style.color='#b91c1c';s.textContent=(d.source==='manual'?'手动抓取失败：':'定时抓取失败：')+d.error}return}
     const added=Number(d.added)||0;
     if(s){s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在刷新…'}
     setTimeout(function(){location.reload()},300);

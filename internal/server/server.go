@@ -47,10 +47,11 @@ var errNoCookie = errors.New("OPENCODE_COOKIE not set")
 
 // FetchInfo 是最近一次增量抓取的结果，用于页面展示与排障。
 type FetchInfo struct {
-	At    time.Time
-	Added int64
-	Total int64
-	Err   string
+	At     time.Time
+	Added  int64
+	Total  int64
+	Err    string
+	Source string // "scheduled" 或 "manual"，页面据此区分错误文案
 }
 
 // Server 封装本地动态服务的全部状态与路由
@@ -237,7 +238,7 @@ func (s *Server) scheduledFetch() error {
 	defer cancel()
 
 	start := time.Now()
-	added, total, err := s.runFetch(ctx)
+	added, total, err := s.runFetch(ctx, "scheduled")
 	if err != nil {
 		return err
 	}
@@ -352,8 +353,13 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.fetchMu.Unlock()
 
-	added, total, err := s.runFetch(r.Context())
+	// 抓取期间页面可能因 SSE 事件整页刷新，r.Context() 随之取消会让 DB 读取
+	// 报 "context canceled" 并留下半截数据；用独立上下文跑完整轮。
+	ctx, cancel := context.WithTimeout(context.Background(), scheduledFetchTimeout)
+	defer cancel()
+	added, total, err := s.runFetch(ctx, "manual")
 	if err != nil {
+		log.Printf("增量抓取失败: %v", err)
 		status := http.StatusBadGateway
 		if errors.Is(err, errNoCookie) {
 			status = http.StatusInternalServerError
@@ -367,10 +373,10 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 
 // runFetch 执行一次增量抓取，并顺带刷新订阅与（按独立周期的）额度。
 // 手动抓取与定时抓取共用；调用方必须持有 fetchMu 保证串行。
-func (s *Server) runFetch(ctx context.Context) (added, total int64, err error) {
+func (s *Server) runFetch(ctx context.Context, source string) (added, total int64, err error) {
 	start := time.Now()
 	defer func() {
-		fi := FetchInfo{At: start, Added: added, Total: total}
+		fi := FetchInfo{At: start, Added: added, Total: total, Source: source}
 		if err != nil {
 			fi.Err = err.Error()
 		}
