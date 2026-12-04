@@ -17,9 +17,11 @@
          Select-Object ProcessId, ParentProcessId, Name, CommandLine
      ```
   2. 停掉旧进程（`Stop-Process -Force`），确认端口已释放。
-  3. 用 `scripts\serve-bg.ps1` 在后台无窗口启动（脚本内含停旧进程、释放端口、日志重定向）：
+  3. 用 `scripts\serve-bg.ps1` 在后台无窗口启动（脚本内含停旧进程、释放端口、日志重定向）。
+     直接在当前 PowerShell 会话里调用脚本，**不要再起一个 `powershell.exe` 进程**——
+     多出来的那个进程就是用户看到的空窗口：
      ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\serve-bg.ps1 -Port 18080
+     & .\scripts\serve-bg.ps1 -Port 18080
      ```
      **启动命令必须带 `-WindowStyle Hidden`**（脚本里已带）：否则 `Start-Process` 会给 `go.exe` 开一个
      空的控制台窗口，用户关掉它就会连带杀掉服务。启动后 `go.exe` / `server.exe` 的
