@@ -187,7 +187,22 @@ tr:hover td{background:#fafafa}
 <script id="chart-data" type="application/json">{{.ChartDataJSON}}</script>
 <script>
 function changeMonth(v){const u=new URL(location.href);u.searchParams.set('month',v);location.href=u.toString()}
-async function doFetch(){const btn=document.getElementById('fetchBtn'),st=document.getElementById('fetchStatus');btn.disabled=true;btn.textContent='抓取中…';st.textContent='请求中…';try{const r=await fetch('/api/fetch',{method:'POST'});const t=await r.text();let j={};try{j=JSON.parse(t)}catch{/* 非 JSON 的纯文本报错 */}if(!r.ok) throw new Error(j.error||t||('HTTP '+r.status));st.textContent=`新增 ${j.added} 条, 共 ${j.total} 条`;setTimeout(()=>location.reload(),1200)}catch(e){const hint=(e instanceof TypeError)?'（网络不通：确认浏览器地址与服务端口一致且服务在运行）':'';st.textContent='失败: '+e.message+hint;btn.disabled=false;btn.textContent='增量抓取'}}
+async function doFetch(){
+  const btn=document.getElementById('fetchBtn'),st=document.getElementById('fetchStatus');
+  btn.disabled=true;btn.textContent='抓取中…';st.textContent='请求中…';
+  try{
+    const r=await fetch('/api/fetch',{method:'POST'});
+    const t=await r.text();let j={};try{j=JSON.parse(t)}catch{/* 非 JSON 的纯文本报错 */}
+    if(!r.ok) throw new Error(j.error||t||('HTTP '+r.status));
+    st.textContent=`新增 ${j.added} 条, 共 ${j.total} 条 · 就地更新中…`;
+    const ok=await window.refreshLiveData();
+    if(ok) st.textContent=`已更新 · 新增 ${j.added} 条，共 ${j.total} 条`;
+    else st.innerHTML=`新增 ${j.added} 条，共 ${j.total} 条；<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试更新</a>`;
+  }catch(e){
+    const hint=(e instanceof TypeError)?'（网络不通：确认浏览器地址与服务端口一致且服务在运行）':'';
+    st.textContent='失败: '+e.message+hint;
+  }finally{btn.disabled=false;btn.textContent='增量抓取'}
+}
 function getQuotaActiveEl(){const p=document.querySelector('#tab-quota .pane.active');if(!p) return document.getElementById('shareCard');if(p.id==='pane-quota-share') return document.getElementById('shareCard');if(p.id==='pane-quota-table') return p.querySelector('.table-wrap')||p;if(p.id==='pane-quota-chart') return p.querySelector('canvas')||p;return p}
 async function copyShareText(){const el=document.getElementById('shareText');const st=document.getElementById('shareStatus');if(!el) return;const t=el.innerText;try{await navigator.clipboard.writeText(t);st.textContent='已复制文字';setTimeout(()=>st.textContent='',2000)}catch{const r=document.createRange();r.selectNode(el);const s=window.getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();st.textContent='已复制';setTimeout(()=>st.textContent='',2000)}}
 async function captureShare(){const el=document.getElementById('shareCard');if(!el) throw new Error('未找到分享卡');if(typeof html2canvas==='undefined') throw new Error('html2canvas 未加载');return await html2canvas(el,{scale:2,backgroundColor:'#f6f7f9',useCORS:true})}
@@ -195,8 +210,26 @@ async function downloadQuota(){const st=document.getElementById('shareStatus');c
 async function publishQuota(){const st=document.getElementById('shareStatus');st.textContent='生成并复制中…';try{const c=await captureShare();c.toBlob(async b=>{try{if(b&&navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);st.textContent='已复制图片，正在打开小红书…'}else{const a=document.createElement('a');a.download=`opencode-go-{{.QuotaMonth}}.png`;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载（剪贴板不支持），请手动上传…'}}catch{const a=document.createElement('a');a.download=`opencode-go-{{.QuotaMonth}}.png`;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载，请在小红书上传…'}window.open('https://creator.xiaohongshu.com/publish/publish','_blank');setTimeout(()=>st.textContent='',3000)},'image/png')}catch(e){st.textContent='失败: '+e.message}}
 async function downloadShare(){return downloadQuota()}
 async function publishToXhs(){return publishQuota()}
-async function refreshQuota(){const s=document.getElementById('quotaStatus');s.textContent='刷新中…';try{const r=await fetch('/api/quota/refresh',{method:'POST'});const j=await r.json();if(!r.ok) throw new Error(j.error||'失败');s.textContent=`已更新: 5h $${j.fiveHour} / 周 $${j.weekly} / 月 $${j.monthly}`;setTimeout(()=>location.reload(),800)}catch(e){s.textContent='失败: '+e.message}}
-async function refreshSub(){const s=document.getElementById('quotaStatus');s.textContent='刷新订阅中…';try{const r=await fetch('/api/subscription/refresh',{method:'POST'});const j=await r.json();if(!r.ok) throw new Error(j.error||'失败');s.textContent=`订阅已更新: 月 ${j.monthly.usage}/${j.monthly.limit}`;setTimeout(()=>location.reload(),800)}catch(e){s.textContent='失败: '+e.message}}
+async function refreshQuota(){
+  const s=document.getElementById('quotaStatus');s.textContent='刷新中…';
+  try{
+    const r=await fetch('/api/quota/refresh',{method:'POST'});
+    const j=await r.json();if(!r.ok) throw new Error(j.error||'失败');
+    const ok=await window.refreshLiveData();
+    const s2=document.getElementById('quotaStatus');
+    if(s2) s2.textContent=(ok?'已更新: ':'页面更新失败，数据已保存: ')+`5h $${j.fiveHour} / 周 $${j.weekly} / 月 $${j.monthly}`;
+  }catch(e){const s2=document.getElementById('quotaStatus');if(s2) s2.textContent='失败: '+e.message}
+}
+async function refreshSub(){
+  const s=document.getElementById('quotaStatus');s.textContent='刷新订阅中…';
+  try{
+    const r=await fetch('/api/subscription/refresh',{method:'POST'});
+    const j=await r.json();if(!r.ok) throw new Error(j.error||'失败');
+    const ok=await window.refreshLiveData();
+    const s2=document.getElementById('quotaStatus');
+    if(s2) s2.textContent=(ok?'订阅已更新: ':'页面更新失败，数据已保存: ')+`月 ${j.monthly.usage}/${j.monthly.limit}`;
+  }catch(e){const s2=document.getElementById('quotaStatus');if(s2) s2.textContent='失败: '+e.message}
+}
 function openTab(e,n){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.getElementById('tab-'+n).classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));e.currentTarget.classList.add('active');const u=new URL(location.href);u.searchParams.set('tab',n);history.pushState(null,'',u)}
 function applyTabFromURL(){const t=new URLSearchParams(location.search).get('tab');if(!t) return;const pane=document.getElementById('tab-'+t);if(!pane) return;document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));pane.classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));const btn=document.querySelector(`nav button[onclick*=\"'${t}'\"]`);if(btn) btn.classList.add('active')}
 document.addEventListener('DOMContentLoaded',applyTabFromURL);window.addEventListener('popstate',applyTabFromURL)
@@ -227,7 +260,6 @@ new Chart(document.getElementById('chart-peak'),{type:'bar',data:{labels:pLabels
 new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabels,datasets:[{label:'5h ${{.Quota.FiveHour}}',data:q5h,backgroundColor:'#fca5a5'},{label:'周 ${{.Quota.Weekly}}',data:qWeekly,backgroundColor:'#86efac'},{label:'月 ${{.Quota.Monthly}}',data:qMonthly,backgroundColor:'#93c5fd'}]},options:{responsive:true,scales:{x:{stacked:false},y:{beginAtZero:true}}}});
 /* 定时抓取完成后经 SSE 推送：就地更新所有数据区块，不整页刷新 */
 (function(){
-  if(!window.EventSource) return;
   function applyNumbers(d){
     if(d.dataUntil){const el=document.getElementById('hdrUntil');if(el) el.textContent=d.dataUntil}
     if(d.totalText){const el=document.getElementById('hdrTotal');if(el) el.textContent=d.totalText}
@@ -252,14 +284,11 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
       if(cd.qMonthlyLabel) qc.data.datasets[2].label=cd.qMonthlyLabel;
     }
   }
-  let refreshing=false, pending=false;
   function replaceWith(sel,doc){
     const cur=document.querySelector(sel), fresh=doc.querySelector(sel);
     if(cur&&fresh) cur.innerHTML=fresh.innerHTML;
   }
-  async function refreshData(){
-    if(refreshing){pending=true;return false}
-    refreshing=true;
+  async function runRefresh(){
     try{
       const r=await fetch('/',{cache:'no-store'});
       if(!r.ok) throw new Error('HTTP '+r.status);
@@ -284,8 +313,23 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
       if(cdEl){try{patchCharts(JSON.parse(cdEl.textContent))}catch(_){}}
       return true;
     }catch(e){return false}
-    finally{refreshing=false;if(pending){pending=false;refreshData()}}
   }
+  // 串行化：手动按钮与 SSE 事件可能同时触发，排队执行而不是互相把对方判为失败。
+  let refreshChain=Promise.resolve();
+  function refreshData(){
+    refreshChain=refreshChain.catch(function(){return false}).then(runRefresh);
+    return refreshChain;
+  }
+  window.refreshLiveData=refreshData;
+  window.retryLive=function(){
+    const s=document.getElementById('liveStatus');if(!s) return;
+    s.style.color='#6b7280';s.textContent='重试更新中…';
+    refreshData().then(function(ok){
+      if(ok){s.style.color='#059669';s.textContent='已自动更新'}
+      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试</a>'}
+    });
+  };
+  if(!window.EventSource) return;
   const es=new EventSource('/api/events');
   es.addEventListener('state',function(e){try{applyNumbers(JSON.parse(e.data))}catch(_){}});
   es.addEventListener('fetch',function(e){
@@ -297,7 +341,7 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
     s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在更新…';
     refreshData().then(function(ok){
       if(ok){s.style.color='#059669';s.textContent='已自动更新 · 新增 '+added+' 条'}
-      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="location.reload();return false" style="color:#4f46e5;text-decoration:underline">刷新查看</a>'}
+      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试更新</a>'}
     });
   });
 })();
