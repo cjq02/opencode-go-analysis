@@ -3,39 +3,46 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="shortcut icon" href="/favicon.svg">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#0b0f17"><meta name="color-scheme" content="dark">
 <title>opencode.ai 用量分析</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <style>
-*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;background:#f6f7f9;color:#1a1a1a}
-header{background:#111827;color:#fff;padding:20px 24px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;color:#9ca3af;font-size:13px}
-nav{display:flex;gap:6px;padding:12px 16px;background:#fff;border-bottom:1px solid #e5e7eb;position:sticky;top:0;z-index:10;overflow-x:auto}
-nav button{white-space:nowrap;padding:8px 14px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:13px}
-nav button.active{background:#111827;color:#fff;border-color:#111827}
+:root{--bg:#0b0f17;--panel:#0f1724;--panel-2:#121c2b;--line:#1f2937;--line-soft:#1b2432;--text:#e5e7eb;--muted:#94a3b8;--dim:#8b96a8;--accent:#6366f1;--accent-strong:#4f46e5;--accent-soft:rgba(99,102,241,.18)}
+*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;background:var(--bg);color:var(--text)}
+header{background:#0d1522;color:#fff;padding:20px 24px;border-bottom:1px solid var(--line)}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;color:var(--dim);font-size:13px}
+nav{display:flex;gap:6px;padding:12px 16px;background:#0d1522;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;overflow-x:auto}
+nav button{white-space:nowrap;padding:8px 14px;border:1px solid #263243;border-radius:999px;background:#151f2e;color:#cbd5e1;cursor:pointer;font-size:13px}
+nav button:hover{background:#1b2738}
+nav button.active{background:var(--accent-strong);color:#fff;border-color:var(--accent-strong)}
 main{max-width:1600px;margin:0 auto;padding:16px}
-.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
 .card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .card-head h2{margin:0;font-size:15px}
 .view-switch{display:flex;gap:6px}
-.view-switch button{padding:4px 12px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:12px}
-.view-switch button.active{background:#111827;color:#fff;border-color:#111827}
+.view-switch button{padding:4px 12px;border:1px solid #263243;border-radius:999px;background:#151f2e;color:#cbd5e1;cursor:pointer;font-size:12px}
+.view-switch button:hover{background:#1b2738}
+.view-switch button.active{background:var(--accent-strong);color:#fff;border-color:var(--accent-strong)}
 canvas{max-height:320px}
 .tab{display:none}.tab.active{display:block}
 .pane{display:none}.pane.active{display:block}
-.table-wrap{max-height:calc(100vh - {{.TableOffset}});min-height:0;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;scrollbar-width:thin;scrollbar-color:#d1d5db transparent}
+.table-wrap{max-height:calc(100vh - {{.TableOffset}});min-height:0;overflow:auto;border:1px solid var(--line);border-radius:8px;scrollbar-width:thin;scrollbar-color:#334155 transparent}
 .table-wrap::-webkit-scrollbar{height:6px;width:6px}
-.table-wrap::-webkit-scrollbar-thumb{background:#d1d5db;border-radius:999px}
+.table-wrap::-webkit-scrollbar-thumb{background:#334155;border-radius:999px}
 .table-wrap table{margin:0;width:100%;table-layout:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:8px 10px;border-bottom:1px solid #f0f0f0;text-align:right;white-space:nowrap}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
 #tab-quota th,#tab-quota td{padding:7px 8px;font-size:13px}
-th{position:sticky;top:0;background:#fafafa;cursor:pointer;user-select:none;text-align:right;z-index:1}
+th{position:sticky;top:0;background:#131d2b;color:#cbd5e1;cursor:pointer;user-select:none;text-align:right;z-index:1}
 th:first-child,td:first-child{text-align:left}
-tr:hover td{background:#fafafa}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:11px}
+tr:hover td{background:#15202f}
+code{background:rgba(148,163,184,.12);color:#c7d2fe;padding:1px 5px;border-radius:4px;font-size:12.5px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:#a5b4fc;font-size:11px}
 .tab{display:none}.tab.active{display:block}
-.note{font-size:12px;color:#6b7280;margin-top:8px}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+select,input[type=month]{background:#151f2e;color:var(--text);border:1px solid #263243;border-radius:8px}
+select option{background:#151f2e;color:var(--text)}
+button:disabled{opacity:.6;cursor:default}
 </style>
 </head><body>
 <header style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -84,10 +91,10 @@ tr:hover td{background:#fafafa}
 </tbody></table></div></div>
 </div></div>
 <div id="tab-daily" class="tab active"><div class="card">
-  <div class="card-head"><h2>每日 <select id="monthPicker" onchange="changeMonth(this.value)" style="padding:4px 8px;border:1px solid #e5e7eb;border-radius:8px">{{range .AvailableMonths}}<option value="{{.}}" {{if eq . $.DailyMonth}}selected{{end}}>{{.}}</option>{{end}}</select> <input type="month" value="{{.DailyMonth}}" onchange="changeMonth(this.value)" style="padding:4px;border:1px solid #e5e7eb;border-radius:8px"> <span class="badge">{{.DailyMonth}}</span></h2><div class="view-switch"><button id="btn-daily-chart" onclick="switchView('daily','chart')">图表</button><button id="btn-daily-table" class="active" onclick="switchView('daily','table')">表格</button></div></div>
+  <div class="card-head"><h2>每日 <select id="monthPicker" onchange="changeMonth(this.value)" style="padding:4px 8px;border:1px solid #263243;border-radius:8px">{{range .AvailableMonths}}<option value="{{.}}" {{if eq . $.DailyMonth}}selected{{end}}>{{.}}</option>{{end}}</select> <input type="month" value="{{.DailyMonth}}" onchange="changeMonth(this.value)" style="padding:4px;border:1px solid #263243;border-radius:8px"> <span class="badge">{{.DailyMonth}}</span></h2><div class="view-switch"><button id="btn-daily-chart" onclick="switchView('daily','chart')">图表</button><button id="btn-daily-table" class="active" onclick="switchView('daily','table')">表格</button></div></div>
   <div id="pane-daily-chart" class="pane"><canvas id="chart-daily"></canvas></div>
   <div id="pane-daily-table" class="pane active"><div class="table-wrap"><table><thead><tr><th onclick="sortTable(this)">日期</th><th onclick="sortTable(this)">模型</th><th onclick="sortTable(this)">调用次数</th><th onclick="sortTable(this)">成本</th><th onclick="sortTable(this)">当日使用百分比</th><th onclick="sortTable(this)">每亿输入tok</th><th onclick="sortTable(this)">输入tokens</th><th onclick="sortTable(this)">缓存读取</th><th onclick="sortTable(this)">缓存写入</th><th onclick="sortTable(this)">输出tokens</th></tr></thead><tbody>
-{{range .DailyRows}}{{if .IsSubtotal}}<tr style="font-weight:700;background:#f9fafb"><td>{{.Day}} 小计</td><td>—</td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.2f%%" .UsedPercent}}</td><td>{{per100MIn .CostUSD .InputTokens}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.CacheRead}}" title="{{thousands .CacheRead}}">{{compact .CacheRead}}</td><td data-sort="{{add .CacheWrite5m .CacheWrite1h}}" title="{{thousands (add .CacheWrite5m .CacheWrite1h)}}">{{compact (add .CacheWrite5m .CacheWrite1h)}}</td><td data-sort="{{.OutputTokens}}" title="{{thousands .OutputTokens}}">{{compact .OutputTokens}}</td></tr>{{else}}<tr><td>{{.Day}}</td><td><code>{{.Model}}</code></td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.2f%%" .UsedPercent}}</td><td>{{per100MIn .CostUSD .InputTokens}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.CacheRead}}" title="{{thousands .CacheRead}}">{{compact .CacheRead}}</td><td data-sort="{{add .CacheWrite5m .CacheWrite1h}}" title="{{thousands (add .CacheWrite5m .CacheWrite1h)}}">{{compact (add .CacheWrite5m .CacheWrite1h)}}</td><td data-sort="{{.OutputTokens}}" title="{{thousands .OutputTokens}}">{{compact .OutputTokens}}</td></tr>{{end}}{{end}}
+{{range .DailyRows}}{{if .IsSubtotal}}<tr style="font-weight:700;background:#16202f"><td>{{.Day}} 小计</td><td>—</td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.2f%%" .UsedPercent}}</td><td>{{per100MIn .CostUSD .InputTokens}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.CacheRead}}" title="{{thousands .CacheRead}}">{{compact .CacheRead}}</td><td data-sort="{{add .CacheWrite5m .CacheWrite1h}}" title="{{thousands (add .CacheWrite5m .CacheWrite1h)}}">{{compact (add .CacheWrite5m .CacheWrite1h)}}</td><td data-sort="{{.OutputTokens}}" title="{{thousands .OutputTokens}}">{{compact .OutputTokens}}</td></tr>{{else}}<tr><td>{{.Day}}</td><td><code>{{.Model}}</code></td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.2f%%" .UsedPercent}}</td><td>{{per100MIn .CostUSD .InputTokens}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.CacheRead}}" title="{{thousands .CacheRead}}">{{compact .CacheRead}}</td><td data-sort="{{add .CacheWrite5m .CacheWrite1h}}" title="{{thousands (add .CacheWrite5m .CacheWrite1h)}}">{{compact (add .CacheWrite5m .CacheWrite1h)}}</td><td data-sort="{{.OutputTokens}}" title="{{thousands .OutputTokens}}">{{compact .OutputTokens}}</td></tr>{{end}}{{end}}
 </tbody></table></div></div>
 </div></div>
 <div id="tab-peak" class="tab"><div class="card">
@@ -99,49 +106,49 @@ tr:hover td{background:#fafafa}
 </tbody></table></div></div>
 </div></div>
 <div id="tab-quota" class="tab"><div class="card">
-  <div class="card-head"><h2>满额预估 — {{.QuotaMonth}} 订阅周期单价 · 额度: 5h ${{.Quota.FiveHour}} / 周 ${{.Quota.Weekly}} / 月 ${{.Quota.Monthly}} {{if .QuotaAlert}}<span style="color:#b91c1c;font-size:12px;font-weight:600" title="额度获取状态">{{.QuotaAlert}}</span>{{end}} <span class="badge">tokens = 额度 / 单价</span> <button onclick="refreshQuota()" style="margin-left:8px;padding:4px 10px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:12px">刷新额度</button> <button onclick="refreshSub()" style="padding:4px 10px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:12px">刷新订阅</button> <span id="quotaStatus" style="font-size:12px;color:#6b7280"></span></h2><div class="view-switch"><button id="btn-quota-chart" onclick="switchView('quota','chart')">图表</button><button id="btn-quota-table" class="active" onclick="switchView('quota','table')">表格</button><button id="btn-quota-share" onclick="switchView('quota','share')">分享</button></div><div style="display:flex;gap:8px;align-items:center;margin-left:auto"><span id="shareStatus" style="font-size:11px;color:#6b7280"></span><button onclick="downloadQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;cursor:pointer;font-size:11px;font-weight:600;color:#374151"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 下载</button><button onclick="publishQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:0;border-radius:999px;background:linear-gradient(135deg,#ff2442 0%,#ff4d6a 100%);color:#fff;cursor:pointer;font-size:11px;font-weight:700"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> 发布</button></div></div>
-  {{if .Subscription}}<div id="quota-sub-note" class="note" style="margin-bottom:10px;padding:8px 10px;background:#f9fafb;border:1px solid #f3f4f6;border-radius:8px">订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}} · 官方用量 5h <span title="${{printf "%.2f" .Subscription.FiveHour.UsedUSD}} / ${{printf "%.2f" .Subscription.FiveHour.LimitUSD}}">${{printf "%.2f" .Subscription.FiveHour.UsedUSD}}/${{printf "%.0f" .Subscription.FiveHour.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.FiveHour.UsedPercent}}） · 周 <span title="${{printf "%.2f" .Subscription.Weekly.UsedUSD}} / ${{printf "%.2f" .Subscription.Weekly.LimitUSD}}">${{printf "%.2f" .Subscription.Weekly.UsedUSD}}/${{printf "%.0f" .Subscription.Weekly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Weekly.UsedPercent}}） · 月 <span title="${{printf "%.2f" .Subscription.Monthly.UsedUSD}} / ${{printf "%.2f" .Subscription.Monthly.LimitUSD}}">${{printf "%.2f" .Subscription.Monthly.UsedUSD}}/${{printf "%.0f" .Subscription.Monthly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Monthly.UsedPercent}}） · 重置 5h {{.Subscription.FiveHour.ResetInSec}}s / 周 {{.Subscription.Weekly.ResetInSec}}s / 月 {{.Subscription.Monthly.ResetInSec}}s · DB 按单价估算，已用tokens与官方计数口径不同，仅作参考</div>{{end}}
+  <div class="card-head"><h2>满额预估 — {{.QuotaMonth}} 订阅周期单价 · 额度: 5h ${{.Quota.FiveHour}} / 周 ${{.Quota.Weekly}} / 月 ${{.Quota.Monthly}} {{if .QuotaAlert}}<span style="color:#f87171;font-size:12px;font-weight:600" title="额度获取状态">{{.QuotaAlert}}</span>{{end}} <span class="badge">tokens = 额度 / 单价</span> <button onclick="refreshQuota()" style="margin-left:8px;padding:4px 10px;border:1px solid #263243;border-radius:999px;background:#0f1724;cursor:pointer;font-size:12px">刷新额度</button> <button onclick="refreshSub()" style="padding:4px 10px;border:1px solid #263243;border-radius:999px;background:#0f1724;cursor:pointer;font-size:12px">刷新订阅</button> <span id="quotaStatus" style="font-size:12px;color:#94a3b8"></span></h2><div class="view-switch"><button id="btn-quota-chart" onclick="switchView('quota','chart')">图表</button><button id="btn-quota-table" class="active" onclick="switchView('quota','table')">表格</button><button id="btn-quota-share" onclick="switchView('quota','share')">分享</button></div><div style="display:flex;gap:8px;align-items:center;margin-left:auto"><span id="shareStatus" style="font-size:11px;color:#94a3b8"></span><button onclick="downloadQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid #263243;border-radius:999px;background:#0f1724;cursor:pointer;font-size:11px;font-weight:600;color:#cbd5e1"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 下载</button><button onclick="publishQuota()" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:0;border-radius:999px;background:linear-gradient(135deg,#ff2442 0%,#ff4d6a 100%);color:#fff;cursor:pointer;font-size:11px;font-weight:700"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> 发布</button></div></div>
+  {{if .Subscription}}<div id="quota-sub-note" class="note" style="margin-bottom:10px;padding:8px 10px;background:#0e1725;border:1px solid #1b2432;border-radius:8px">订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}} · 官方用量 5h <span title="${{printf "%.2f" .Subscription.FiveHour.UsedUSD}} / ${{printf "%.2f" .Subscription.FiveHour.LimitUSD}}">${{printf "%.2f" .Subscription.FiveHour.UsedUSD}}/${{printf "%.0f" .Subscription.FiveHour.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.FiveHour.UsedPercent}}） · 周 <span title="${{printf "%.2f" .Subscription.Weekly.UsedUSD}} / ${{printf "%.2f" .Subscription.Weekly.LimitUSD}}">${{printf "%.2f" .Subscription.Weekly.UsedUSD}}/${{printf "%.0f" .Subscription.Weekly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Weekly.UsedPercent}}） · 月 <span title="${{printf "%.2f" .Subscription.Monthly.UsedUSD}} / ${{printf "%.2f" .Subscription.Monthly.LimitUSD}}">${{printf "%.2f" .Subscription.Monthly.UsedUSD}}/${{printf "%.0f" .Subscription.Monthly.LimitUSD}}</span>（{{printf "%.1f%%" .Subscription.Monthly.UsedPercent}}） · 重置 5h {{.Subscription.FiveHour.ResetInSec}}s / 周 {{.Subscription.Weekly.ResetInSec}}s / 月 {{.Subscription.Monthly.ResetInSec}}s · DB 按单价估算，已用tokens与官方计数口径不同，仅作参考</div>{{end}}
   <div id="pane-quota-chart" class="pane"><canvas id="chart-quota"></canvas><p class="note">按订阅周期各模型实际单价（成本/输入tokens）换算满额可用输入 tokens（含缓存），周期来自 GO 订阅重置时间。DeepSeek 已按峰/谷拆分为两行：峰为周一至周五 北京时间 09-12 / 14-18，满额 tokens 按文档单价与典型请求结构估算，文档峰价约谷价 2 倍（V4.1 Flash 谷 $0.15/M / 峰 $0.30/M，V4 Pro 谷 $0.66/M / 峰 $1.32/M）。</p></div>
   <div id="pane-quota-table" class="pane active">
-  <div style="margin-bottom:12px;padding:12px 14px;background:#f9fafb;border:1px solid #f3f4f6;border-radius:10px;font-size:13px">
+  <div style="margin-bottom:12px;padding:12px 14px;background:#0e1725;border:1px solid #1b2432;border-radius:10px;font-size:13px">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px">
       <span class="badge">汇总 {{.QuotaMonth}}</span>
-      <span style="color:#374151">已用 <b style="color:#111827">{{thousandsF .QuotaSummary.TotalCost}}</b> / 额度 {{thousandsF .QuotaSummary.TotalQuotaUSD}} <span style="color:#9ca3af">·</span> 剩余 {{thousandsF .QuotaSummary.RemainingUSD}}</span>
-      <span style="color:#6b7280" title="{{thousands .QuotaSummary.TotalInput}} / {{thousands .QuotaSummary.TotalMaxMonthly}} / {{thousands .QuotaSummary.RemainingTokens}}">tokens 已用 {{compact .QuotaSummary.TotalInput}} / 满额 {{compact .QuotaSummary.TotalMaxMonthly}} <span style="color:#9ca3af">·</span> 剩余 {{compact .QuotaSummary.RemainingTokens}}</span>
+      <span style="color:#cbd5e1">已用 <b style="color:#f3f4f6">{{thousandsF .QuotaSummary.TotalCost}}</b> / 额度 {{thousandsF .QuotaSummary.TotalQuotaUSD}} <span style="color:#9ca3af">·</span> 剩余 {{thousandsF .QuotaSummary.RemainingUSD}}</span>
+      <span style="color:#94a3b8" title="{{thousands .QuotaSummary.TotalInput}} / {{thousands .QuotaSummary.TotalMaxMonthly}} / {{thousands .QuotaSummary.RemainingTokens}}">tokens 已用 {{compact .QuotaSummary.TotalInput}} / 满额 {{compact .QuotaSummary.TotalMaxMonthly}} <span style="color:#9ca3af">·</span> 剩余 {{compact .QuotaSummary.RemainingTokens}}</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px 28px;align-items:start">
       <div style="display:flex;flex-direction:column;gap:7px">
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="color:#6b7280;white-space:nowrap;text-align:right;min-width:98px">已用占比</span>
-          <div style="flex:1;min-width:80px;height:7px;background:#e5e7eb;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.UsedPercent}}%;height:100%;background:{{if gt .QuotaSummary.UsedPercent 80.0}}#ef4444{{else if gt .QuotaSummary.UsedPercent 50.0}}#f59e0b{{else}}#4f46e5{{end}}"></div></div>
+          <span style="color:#94a3b8;white-space:nowrap;text-align:right;min-width:98px">已用占比</span>
+          <div style="flex:1;min-width:80px;height:7px;background:#263243;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.UsedPercent}}%;height:100%;background:{{if gt .QuotaSummary.UsedPercent 80.0}}#ef4444{{else if gt .QuotaSummary.UsedPercent 50.0}}#f59e0b{{else}}#4f46e5{{end}}"></div></div>
           <span style="flex:0 0 220px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.1f%%" .QuotaSummary.UsedPercent}}<span style="color:#9ca3af">（剩 {{printf "%.1f%%" (sub 100.0 .QuotaSummary.UsedPercent)}}）</span></span>
         </div>
         {{if .Subscription}}<div style="display:flex;align-items:center;gap:10px" title="订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}}">
-          <span style="color:#6b7280;white-space:nowrap;text-align:right;min-width:98px">已用天数</span>
-          <div style="flex:1;min-width:80px;height:7px;background:#e5e7eb;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.UsedDaysPct}}%;height:100%;background:#0ea5e9"></div></div>
+          <span style="color:#94a3b8;white-space:nowrap;text-align:right;min-width:98px">已用天数</span>
+          <div style="flex:1;min-width:80px;height:7px;background:#263243;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.UsedDaysPct}}%;height:100%;background:#0ea5e9"></div></div>
           <span style="flex:0 0 220px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.1f" .QuotaSummary.UsedDays}}天/{{printf "%.1f" .QuotaSummary.RemainingDays}}天（{{printf "%.1f%%" .QuotaSummary.UsedDaysPct}} · 剩 {{printf "%.1f%%" .QuotaSummary.RemainingDaysPct}}）</span>
         </div>{{end}}
       </div>
       <div style="display:flex;flex-direction:column;gap:7px" title="进度条按两者较大值等比缩放，便于对比">
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="color:#6b7280;white-space:nowrap;text-align:right;min-width:98px">日均可用百分比</span>
-          <div style="flex:1;min-width:80px;height:7px;background:#e5e7eb;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.DailyAvailableBarPct}}%;height:100%;background:#10b981"></div></div>
+          <span style="color:#94a3b8;white-space:nowrap;text-align:right;min-width:98px">日均可用百分比</span>
+          <div style="flex:1;min-width:80px;height:7px;background:#263243;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.DailyAvailableBarPct}}%;height:100%;background:#10b981"></div></div>
           <span style="flex:0 0 132px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.2f%%" .QuotaSummary.DailyAvailablePct}}<span style="color:#9ca3af">（{{thousandsF .QuotaSummary.DailyAvailableUSD}}）</span></span>
         </div>
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="color:#6b7280;white-space:nowrap;text-align:right;min-width:98px">当天已用百分比</span>
-          <div style="flex:1;min-width:80px;height:7px;background:#e5e7eb;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.TodayUsedBarPct}}%;height:100%;background:#f59e0b"></div></div>
+          <span style="color:#94a3b8;white-space:nowrap;text-align:right;min-width:98px">当天已用百分比</span>
+          <div style="flex:1;min-width:80px;height:7px;background:#263243;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.TodayUsedBarPct}}%;height:100%;background:#f59e0b"></div></div>
           <span style="flex:0 0 132px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.2f%%" .QuotaSummary.TodayUsedPct}}<span style="color:#9ca3af">（{{thousandsF .QuotaSummary.TodayCost}}）</span></span>
         </div>
       </div>
     </div>
   </div>
   <div class="table-wrap"><table><thead><tr><th onclick="sortTable(this)">模型</th><th onclick="sortTable(this)">周期调用</th><th onclick="sortTable(this)">周期成本</th><th onclick="sortTable(this)">每亿输入tok</th><th onclick="sortTable(this)">$1消耗token</th><th onclick="sortTable(this)">每百次消耗token</th><th onclick="sortTable(this)">周期额度</th><th onclick="sortTable(this)">已用 tokens</th><th onclick="sortTable(this)">已用百分比</th><th onclick="sortTable(this)">剩余额度（tokens）</th><th onclick="sortTable(this)">剩余额度（USD）</th><th onclick="sortTable(this)">月满额 tokens</th></tr></thead><tbody>
-{{range .QuotaRows}}<tr><td style="text-align:left"><code>{{.Model}}</code></td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.Per100M}}">{{printf "$%.2f" .Per100M}}</td><td data-sort="{{.TokensPer1USD}}" title="{{thousands .TokensPer1USD}}">{{compact .TokensPer1USD}}</td><td data-sort="{{.TokensPer100Calls}}" title="{{thousands .TokensPer100Calls}}">{{compact .TokensPer100Calls}}</td><td data-sort="{{.QuotaUSD}}">{{if .QuotaFallback}}<span style="color:#b91c1c" title="未从 opencode.ai/console/go 取到该模型额度，显示的是 $60 通用兜底值；请点“刷新额度”或检查抓取">${{printf "%.0f" .QuotaUSD}} ⚠</span>{{else}}${{printf "%.0f" .QuotaUSD}}{{end}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.1f%%" .UsedPercent}}</td><td data-sort="{{.RemainingTokens}}" title="{{thousands .RemainingTokens}}">{{compact .RemainingTokens}}</td><td data-sort="{{.RemainingUSD}}">{{thousandsF .RemainingUSD}}</td><td data-sort="{{.MaxTokensMonthly}}" title="{{thousands .MaxTokensMonthly}}">{{compact .MaxTokensMonthly}}</td></tr>{{end}}
-<tr style="font-weight:700;background:#f9fafb"><td>汇总</td><td>{{thousands .QuotaSummary.TotalCount}}</td><td>{{thousandsF .QuotaSummary.TotalCost}}</td><td>—</td><td>—</td><td title="{{thousands .QuotaSummary.TokensPer100Calls}}">{{compact .QuotaSummary.TokensPer100Calls}}</td><td>{{thousandsF .QuotaSummary.TotalQuotaUSD}}</td><td title="{{thousands .QuotaSummary.TotalInput}}">{{compact .QuotaSummary.TotalInput}}</td><td>{{printf "%.1f%%" .QuotaSummary.UsedPercent}}</td><td title="{{thousands .QuotaSummary.RemainingTokens}}">{{compact .QuotaSummary.RemainingTokens}}</td><td>{{thousandsF .QuotaSummary.RemainingUSD}}</td><td title="{{thousands .QuotaSummary.TotalMaxMonthly}}">{{compact .QuotaSummary.TotalMaxMonthly}}</td></tr>
+{{range .QuotaRows}}<tr><td style="text-align:left"><code>{{.Model}}</code></td><td data-sort="{{.Count}}">{{thousands .Count}}</td><td data-sort="{{.CostUSD}}">{{thousandsF .CostUSD}}</td><td data-sort="{{.Per100M}}">{{printf "$%.2f" .Per100M}}</td><td data-sort="{{.TokensPer1USD}}" title="{{thousands .TokensPer1USD}}">{{compact .TokensPer1USD}}</td><td data-sort="{{.TokensPer100Calls}}" title="{{thousands .TokensPer100Calls}}">{{compact .TokensPer100Calls}}</td><td data-sort="{{.QuotaUSD}}">{{if .QuotaFallback}}<span style="color:#f87171" title="未从 opencode.ai/console/go 取到该模型额度，显示的是 $60 通用兜底值；请点“刷新额度”或检查抓取">${{printf "%.0f" .QuotaUSD}} ⚠</span>{{else}}${{printf "%.0f" .QuotaUSD}}{{end}}</td><td data-sort="{{.InputTokens}}" title="{{thousands .InputTokens}}">{{compact .InputTokens}}</td><td data-sort="{{.UsedPercent}}">{{printf "%.1f%%" .UsedPercent}}</td><td data-sort="{{.RemainingTokens}}" title="{{thousands .RemainingTokens}}">{{compact .RemainingTokens}}</td><td data-sort="{{.RemainingUSD}}">{{thousandsF .RemainingUSD}}</td><td data-sort="{{.MaxTokensMonthly}}" title="{{thousands .MaxTokensMonthly}}">{{compact .MaxTokensMonthly}}</td></tr>{{end}}
+<tr style="font-weight:700;background:#16202f"><td>汇总</td><td>{{thousands .QuotaSummary.TotalCount}}</td><td>{{thousandsF .QuotaSummary.TotalCost}}</td><td>—</td><td>—</td><td title="{{thousands .QuotaSummary.TokensPer100Calls}}">{{compact .QuotaSummary.TokensPer100Calls}}</td><td>{{thousandsF .QuotaSummary.TotalQuotaUSD}}</td><td title="{{thousands .QuotaSummary.TotalInput}}">{{compact .QuotaSummary.TotalInput}}</td><td>{{printf "%.1f%%" .QuotaSummary.UsedPercent}}</td><td title="{{thousands .QuotaSummary.RemainingTokens}}">{{compact .QuotaSummary.RemainingTokens}}</td><td>{{thousandsF .QuotaSummary.RemainingUSD}}</td><td title="{{thousands .QuotaSummary.TotalMaxMonthly}}">{{compact .QuotaSummary.TotalMaxMonthly}}</td></tr>
 </tbody></table></div></div>
   <div id="pane-quota-share" class="pane">
-    <div id="shareWrap" style="display:flex;gap:16px;justify-content:center;align-items:flex-start;padding:16px;background:linear-gradient(180deg,#f6f7f9 0%,#eef2ff 100%);border-radius:12px;flex-wrap:wrap"><div id="shareCard" style="width:640px;max-width:94vw;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 20px 40px rgba(79,70,229,0.15),0 4px 12px rgba(0,0,0,0.08);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;flex-shrink:0">
+    <div id="shareWrap" style="display:flex;gap:16px;justify-content:center;align-items:flex-start;padding:16px;background:linear-gradient(180deg,#0b0f17 0%,#131c34 100%);border-radius:12px;flex-wrap:wrap"><div id="shareCard" style="width:640px;max-width:94vw;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 20px 40px rgba(79,70,229,0.15),0 4px 12px rgba(0,0,0,0.08);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;flex-shrink:0">
       <div style="background:linear-gradient(135deg,#6366f1 0%,#8b5cf6 45%,#06b6d4 100%);color:#fff;padding:28px 24px 22px;text-align:center;position:relative;overflow:hidden">
         <div style="position:absolute;top:-24px;right:-24px;width:130px;height:130px;background:rgba(255,255,255,0.12);border-radius:50%"></div>
         <div style="position:absolute;bottom:-18px;left:-18px;width:90px;height:90px;background:rgba(255,255,255,0.08);border-radius:50%"></div>
@@ -197,7 +204,7 @@ async function doFetch(){
     st.textContent=`新增 ${j.added} 条, 共 ${j.total} 条 · 就地更新中…`;
     const ok=await window.refreshLiveData();
     if(ok) st.textContent=`已更新 · 新增 ${j.added} 条，共 ${j.total} 条`;
-    else st.innerHTML=`新增 ${j.added} 条，共 ${j.total} 条；<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试更新</a>`;
+    else st.innerHTML=`新增 ${j.added} 条，共 ${j.total} 条；<a href="#" onclick="retryLive();return false" style="color:#818cf8;text-decoration:underline">重试更新</a>`;
   }catch(e){
     const hint=(e instanceof TypeError)?'（网络不通：确认浏览器地址与服务端口一致且服务在运行）':'';
     st.textContent='失败: '+e.message+hint;
@@ -206,7 +213,7 @@ async function doFetch(){
 function getQuotaActiveEl(){const p=document.querySelector('#tab-quota .pane.active');if(!p) return document.getElementById('shareCard');if(p.id==='pane-quota-share') return document.getElementById('shareCard');if(p.id==='pane-quota-table') return p.querySelector('.table-wrap')||p;if(p.id==='pane-quota-chart') return p.querySelector('canvas')||p;return p}
 async function copyShareText(){const el=document.getElementById('shareText');const st=document.getElementById('shareStatus');if(!el) return;const t=el.innerText;try{await navigator.clipboard.writeText(t);st.textContent='已复制文字';setTimeout(()=>st.textContent='',2000)}catch{const r=document.createRange();r.selectNode(el);const s=window.getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();st.textContent='已复制';setTimeout(()=>st.textContent='',2000)}}
 async function captureShare(){const el=document.getElementById('shareCard');if(!el) throw new Error('未找到分享卡');if(typeof html2canvas==='undefined') throw new Error('html2canvas 未加载');return await html2canvas(el,{scale:2,backgroundColor:'#f6f7f9',useCORS:true})}
-async function downloadQuota(){const st=document.getElementById('shareStatus');const pane=document.querySelector('#tab-quota .pane.active');const isTable=pane&&pane.id==='pane-quota-table';const name=isTable?`opencode-go-{{.QuotaMonth}}-table.png`:`opencode-go-{{.QuotaMonth}}.png`;st.textContent='生成图片中…';try{const el=getQuotaActiveEl();const c=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});const a=document.createElement('a');a.download=name;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载';setTimeout(()=>st.textContent='',2000)}catch(e){st.textContent='失败: '+e.message}}
+async function downloadQuota(){const st=document.getElementById('shareStatus');const pane=document.querySelector('#tab-quota .pane.active');const isTable=pane&&pane.id==='pane-quota-table';const name=isTable?`opencode-go-{{.QuotaMonth}}-table.png`:`opencode-go-{{.QuotaMonth}}.png`;st.textContent='生成图片中…';try{const el=getQuotaActiveEl();const c=await html2canvas(el,{scale:2,backgroundColor:'#0f1724',useCORS:true});const a=document.createElement('a');a.download=name;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载';setTimeout(()=>st.textContent='',2000)}catch(e){st.textContent='失败: '+e.message}}
 async function publishQuota(){const st=document.getElementById('shareStatus');st.textContent='生成并复制中…';try{const c=await captureShare();c.toBlob(async b=>{try{if(b&&navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);st.textContent='已复制图片，正在打开小红书…'}else{const a=document.createElement('a');a.download=`opencode-go-{{.QuotaMonth}}.png`;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载（剪贴板不支持），请手动上传…'}}catch{const a=document.createElement('a');a.download=`opencode-go-{{.QuotaMonth}}.png`;a.href=c.toDataURL('image/png');a.click();st.textContent='已下载，请在小红书上传…'}window.open('https://creator.xiaohongshu.com/publish/publish','_blank');setTimeout(()=>st.textContent='',3000)},'image/png')}catch(e){st.textContent='失败: '+e.message}}
 async function downloadShare(){return downloadQuota()}
 async function publishToXhs(){return publishQuota()}
@@ -252,12 +259,16 @@ const cLabels=chartData.cLabels, cIn=chartData.cIn, cRd=chartData.cRd, cWr=chart
 const dLabels=chartData.dLabels, dCosts=chartData.dCosts;
 const pLabels=chartData.pLabels, pCosts=chartData.pCosts, oCosts=chartData.oCosts;
 const qLabels=chartData.qLabels, q5h=chartData.q5h, qWeekly=chartData.qWeekly, qMonthly=chartData.qMonthly;
-new Chart(document.getElementById('chart-month'),{type:'bar',data:{labels:mLabels,datasets:[{label:'成本 $',data:mCosts,yAxisID:'y',type:'line',borderColor:'#4f46e5',tension:.3},{label:'调用次数',data:mCounts,yAxisID:'y1',backgroundColor:'#e0e7ff'}]},options:{responsive:true,interaction:{mode:'index',intersect:false},scales:{y:{type:'linear',position:'left'},y1:{type:'linear',position:'right',grid:{drawOnChartArea:false}}}}});
-new Chart(document.getElementById('chart-model'),{type:'bar',data:{labels:modLabels,datasets:[{label:'成本 $',data:modCosts,backgroundColor:'#6366f1'}]},options:{responsive:true,plugins:{legend:{display:false}}}});
-new Chart(document.getElementById('chart-cache'),{type:'bar',data:{labels:cLabels,datasets:[{label:'输入（未命中）',data:cIn,backgroundColor:'#fca5a5'},{label:'缓存读取',data:cRd,backgroundColor:'#86efac'},{label:'缓存写入',data:cWr,backgroundColor:'#93c5fd'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
-new Chart(document.getElementById('chart-daily'),{type:'bar',data:{labels:dLabels,datasets:[{label:'每日成本 $',data:dCosts,backgroundColor:'#0ea5e9'}]},options:{responsive:true}});
-new Chart(document.getElementById('chart-peak'),{type:'bar',data:{labels:pLabels,datasets:[{label:'峰成本',data:pCosts,backgroundColor:'#f59e0b'},{label:'谷成本',data:oCosts,backgroundColor:'#10b981'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
-new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabels,datasets:[{label:'5h ${{.Quota.FiveHour}}',data:q5h,backgroundColor:'#fca5a5'},{label:'周 ${{.Quota.Weekly}}',data:qWeekly,backgroundColor:'#86efac'},{label:'月 ${{.Quota.Monthly}}',data:qMonthly,backgroundColor:'#93c5fd'}]},options:{responsive:true,scales:{x:{stacked:false},y:{beginAtZero:true}}}});
+if(window.Chart){
+  Chart.defaults.color='#cbd5e1';
+  Chart.defaults.borderColor='rgba(148,163,184,.18)';
+}
+new Chart(document.getElementById('chart-month'),{type:'bar',data:{labels:mLabels,datasets:[{label:'成本 $',data:mCosts,yAxisID:'y',type:'line',borderColor:'#a5b4fc',tension:.3},{label:'调用次数',data:mCounts,yAxisID:'y1',backgroundColor:'rgba(99,102,241,0.45)'}]},options:{responsive:true,interaction:{mode:'index',intersect:false},scales:{y:{type:'linear',position:'left'},y1:{type:'linear',position:'right',grid:{drawOnChartArea:false}}}}});
+new Chart(document.getElementById('chart-model'),{type:'bar',data:{labels:modLabels,datasets:[{label:'成本 $',data:modCosts,backgroundColor:'#818cf8'}]},options:{responsive:true,plugins:{legend:{display:false}}}});
+new Chart(document.getElementById('chart-cache'),{type:'bar',data:{labels:cLabels,datasets:[{label:'输入（未命中）',data:cIn,backgroundColor:'#f87171'},{label:'缓存读取',data:cRd,backgroundColor:'#34d399'},{label:'缓存写入',data:cWr,backgroundColor:'#60a5fa'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
+new Chart(document.getElementById('chart-daily'),{type:'bar',data:{labels:dLabels,datasets:[{label:'每日成本 $',data:dCosts,backgroundColor:'#38bdf8'}]},options:{responsive:true}});
+new Chart(document.getElementById('chart-peak'),{type:'bar',data:{labels:pLabels,datasets:[{label:'峰成本',data:pCosts,backgroundColor:'#fbbf24'},{label:'谷成本',data:oCosts,backgroundColor:'#34d399'}]},options:{responsive:true,scales:{x:{stacked:true},y:{stacked:true}}}});
+new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabels,datasets:[{label:'5h ${{.Quota.FiveHour}}',data:q5h,backgroundColor:'#f87171'},{label:'周 ${{.Quota.Weekly}}',data:qWeekly,backgroundColor:'#34d399'},{label:'月 ${{.Quota.Monthly}}',data:qMonthly,backgroundColor:'#60a5fa'}]},options:{responsive:true,scales:{x:{stacked:false},y:{beginAtZero:true}}}});
 /* 定时抓取完成后经 SSE 推送：就地更新所有数据区块，不整页刷新 */
 (function(){
   function applyNumbers(d){
@@ -323,10 +334,10 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
   window.refreshLiveData=refreshData;
   window.retryLive=function(){
     const s=document.getElementById('liveStatus');if(!s) return;
-    s.style.color='#6b7280';s.textContent='重试更新中…';
+    s.style.color='#94a3b8';s.textContent='重试更新中…';
     refreshData().then(function(ok){
-      if(ok){s.style.color='#059669';s.textContent='已自动更新'}
-      else{s.style.color='#b91c1c';s.innerHTML='更新失败，<a href="#" onclick="retryLive();return false" style="color:#4f46e5;text-decoration:underline">重试</a>'}
+      if(ok){s.style.color='#34d399';s.textContent='已自动更新'}
+      else{s.style.color='#f87171';s.innerHTML='更新失败，<a href="#" onclick="retryLive();return false" style="color:#818cf8;text-decoration:underline">重试</a>'}
     });
   };
   if(!window.EventSource) return;
@@ -335,9 +346,9 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
   es.addEventListener('fetch',function(e){
     let d;try{d=JSON.parse(e.data)}catch(_){return}
     const s=document.getElementById('liveStatus');
-    if(d.error){if(s){s.style.color='#b91c1c';s.textContent=(d.source==='manual'?'手动抓取失败：':'定时抓取失败：')+d.error}return}
+    if(d.error){if(s){s.style.color='#f87171';s.textContent=(d.source==='manual'?'手动抓取失败：':'定时抓取失败：')+d.error}return}
     const added=Number(d.added)||0;
-    if(s){s.style.color='#6b7280';s.textContent='新增 '+added+' 条，正在刷新…'}
+    if(s){s.style.color='#94a3b8';s.textContent='新增 '+added+' 条，正在刷新…'}
     setTimeout(function(){location.reload()},300);
   });
 })();
