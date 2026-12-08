@@ -85,6 +85,7 @@ func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration) (*Server
 		"thousandsF": format.ThousandsF,
 		"per100MIn":  format.Per100MIn,
 		"compact":    format.CompactTokens,
+		"remainDays": format.RemainDays,
 		"add":        func(a, b int64) int64 { return a + b },
 		"sub":        func(a, b float64) float64 { return a - b },
 		"cachePct": func(inp, rd, w5, w1 int64) float64 {

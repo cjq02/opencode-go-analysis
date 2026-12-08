@@ -126,7 +126,7 @@ button:disabled{opacity:.6;cursor:default}
         {{if .Subscription}}<div style="display:flex;align-items:center;gap:10px" title="订阅周期 {{.SubCycleStart}} ~ {{.SubCycleEnd}}">
           <span style="color:#94a3b8;white-space:nowrap;text-align:right;min-width:98px">已用天数</span>
           <div style="flex:1;min-width:80px;height:7px;background:#263243;border-radius:999px;overflow:hidden"><div style="width:{{printf "%.1f" .QuotaSummary.UsedDaysPct}}%;height:100%;background:#0ea5e9"></div></div>
-          <span style="flex:0 0 220px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.1f" .QuotaSummary.UsedDays}}天/{{printf "%.1f" .QuotaSummary.RemainingDays}}天（{{printf "%.1f%%" .QuotaSummary.UsedDaysPct}} · 剩 {{printf "%.1f%%" .QuotaSummary.RemainingDaysPct}}）</span>
+          <span style="flex:0 0 220px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">{{printf "%.1f" .QuotaSummary.UsedDays}}天/{{remainDays .QuotaSummary.RemainingDays}}（{{printf "%.1f%%" .QuotaSummary.UsedDaysPct}} · 剩 {{printf "%.1f%%" .QuotaSummary.RemainingDaysPct}}）</span>
         </div>{{end}}
       </div>
       <div style="display:flex;flex-direction:column;gap:7px" title="进度条按两者较大值等比缩放，便于对比">
