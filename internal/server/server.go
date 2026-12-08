@@ -28,6 +28,12 @@ import (
 // TABLE_OFFSET 表格高度偏移常量：表格高度 = 100vh - TABLE_OFFSET
 const TABLE_OFFSET = "280px"
 
+// 页面展示用的时间布局：纯日期用于标签/文件名，到时分用于满额预估标题。
+const (
+	dateLayout     = "2006-01-02"
+	dateTimeLayout = "2006-01-02 15:04"
+)
+
 // DefaultFetchInterval 是服务运行期间的增量抓取周期（-fetch-interval 覆盖，0 关闭）。
 // 目的仅防 30 天保留期缺口：本进程不在线的时间段不抓取。
 const DefaultFetchInterval = 5 * time.Minute
@@ -611,6 +617,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	var quotaRows []QuotaRow
 	var quotaCycleLabel string
 	var subCycleStart, subCycleEnd string
+	var quotaCycleSpan string
 	monthlyBDMu.RLock()
 	bdForTpl := currentMonthlyBD
 	monthlyBDMu.RUnlock()
@@ -620,9 +627,13 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	// 挂在门控内的后果是 /go/status 一旦返回 access:null，整块就退回
 	// 不拆分的 calendar-month 路径，满额预估里的 DeepSeek 峰/谷两行整体消失。
 	monthlyStart, endMs := cycleWindow(subForTpl)
-	subCycleStart = time.UnixMilli(monthlyStart).Format("2006-01-02")
-	subCycleEnd = time.UnixMilli(endMs).Format("2006-01-02")
+	subCycleStart = time.UnixMilli(monthlyStart).Format(dateLayout)
+	subCycleEnd = time.UnixMilli(endMs).Format(dateLayout)
 	quotaCycleLabel = fmt.Sprintf("%s ~ %s 订阅周期", subCycleStart, subCycleEnd)
+	// 标题用的周期区间带上时分（订阅周期按官方 startsAt/endsAt 精确到秒）。
+	quotaCycleSpan = fmt.Sprintf("%s ~ %s",
+		time.UnixMilli(monthlyStart).Format(dateTimeLayout),
+		time.UnixMilli(endMs).Format(dateTimeLayout))
 	if cycleRows, err := s.st.CycleModelStats(ctx, s.ws, monthlyStart); err == nil && len(cycleRows) > 0 {
 		// 同一模型不同 ID 先归一（如 deepseek-flash → deepseek-v4.1-flash），
 		// 否则峰谷拆分时查不到对应项会漏拆，且明细表会出现两行。
@@ -640,6 +651,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	} else {
 		quotaMonth, quotaRows = quotaEstimate(monthRows, monthModelRows)
 		quotaCycleLabel = ""
+		quotaCycleSpan = ""
 	}
 	qLabels, q5h, qWeekly, qMonthly := quotaChartData(quotaRows)
 	quotaSummary := buildQuotaSummary(quotaRows, qForTpl)
@@ -767,6 +779,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 		"ShareTop3":        shareTop3,
 		"ShareCheapest":    shareCheapest,
 		"QuotaCycleLabel":  quotaCycleLabel,
+		"QuotaCycleSpan":   quotaCycleSpan,
 		"Subscription":     subForTpl,
 		"SubCycleStart":    subCycleStart,
 		"SubCycleEnd":      subCycleEnd,
