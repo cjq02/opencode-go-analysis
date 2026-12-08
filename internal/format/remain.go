@@ -17,5 +17,5 @@ func RemainDays(days float64) string {
 		days = 0
 	}
 	minutes := int(days * minutesPerDay)
-	return fmt.Sprintf("%02d:%02d", minutes/minutesPerHour, minutes%minutesPerHour)
+	return fmt.Sprintf("%02d小时%02d分", minutes/minutesPerHour, minutes%minutesPerHour)
 }
