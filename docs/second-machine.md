@@ -247,10 +247,10 @@ Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | ForEach-Object { Stop-P
 公司电脑和家里主机都可能一直开着时，**只让一台写库**，避免同一个 cookie 同时打
 opencode.ai 的限流：
 
-| 机器 | `.env` | 角色 |
+| 机器 | 是否常驻 | 角色 |
 |---|---|---|
-| 家里常开主机 | 不设 `OPENCODE_READONLY` | 唯一抓取端，`autostart\install.cmd` 常驻 |
-| 公司电脑 | `OPENCODE_READONLY=1` | 只读看板：跳过用量抓取，仍刷新额度/订阅/月明细 |
+| 家里常开主机 | `autostart\install.cmd` | 唯一抓取端，`.env` 不设 `OPENCODE_READONLY` |
+| 公司电脑 | **不装自启** | 按需 `scripts\remote-site.ps1` 看家里；临时本地起服务时设 `OPENCODE_READONLY=1` |
 
 只读模式的标志：页面标题旁显示「只读」，顶部「增量抓取」按钮禁用，`POST /api/fetch`
 返回 403；启动日志是 `只读模式（OPENCODE_READONLY）：不抓取用量，仅读共享库`。

@@ -140,11 +140,13 @@ Windows 上双击 `autostart\install.cmd` 注册两个当前用户计划任务�
 `scripts\serve.ps1` 会先停该任务再前台运行。只改代码或 `.env` 时照常 `serve-bg.ps1` 重启即可生效；
 改了启动脚本或任务参数需重跑 `autostart\install.cmd`。
 
-### 两台机器：一台抓取、一台只读
+### 两台机器：一台抓取、一台远程查看
 
-- 家里常开主机作为唯一抓取端：`.env` **不要**设 `OPENCODE_READONLY`，`autostart\install.cmd` 常驻即可。
-- 公司电脑只看共享库：`.env` 设 `OPENCODE_READONLY=1` 再装自启。启动时跳过用量抓取（不写库），
-  但仍按周期刷新额度/订阅/月明细供页面渲染；页面标题显示「只读」，顶部「增量抓取」按钮禁用，`/api/fetch` 返回 403。
+- 家里常开主机作为唯一抓取端：`.env` **不要**设 `OPENCODE_READONLY`，`autostart\install.cmd` 常驻。
+- 公司电脑**不需要常驻服务，也不用装自启**：按需运行 `scripts\remote-site.ps1` 经反向隧道看家里的实例即可。
+  如果临时要在本机起服务（例如家里隧道不通时看历史），把 `.env` 设成 `OPENCODE_READONLY=1`
+  再 `scripts\serve-bg.ps1`：跳过用量抓取（不写库），但仍刷新额度/订阅/月明细；页面标题显示「只读」，
+  「增量抓取」按钮禁用，`/api/fetch` 返回 403。
 - 两台写同一个 MySQL；只让一台抓取可避免同时打 opencode.ai 的限流（数据按 id 幂等，重复抓也不会脏）。
 - 远程看家里的面板（不暴露公网）：家里主机的 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json` 给 `cjq.tencent` 加
   ```jsonc

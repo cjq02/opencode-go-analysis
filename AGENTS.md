@@ -16,9 +16,9 @@
     日志在 `logs\server.log`（stderr，每次启动轮转 `.1`）、`logs\server.log.out`、`logs\build.log`。
   - `OpencodeGoAnalysisWatchdog` 每 5 分钟健康检查 `http://127.0.0.1:18080/api/meta`，挂了经自启任务拉起。
   - 安装/卸载：双击 `autostart\install.cmd` / `autostart\uninstall.cmd`（非管理员可直接注册，被拒才弹 UAC）。
-  - 多机分工：抓取机**不要**设 `OPENCODE_READONLY`；只读看板机在 `.env` 设 `OPENCODE_READONLY=1`
-    （跳过用量抓取、禁用 `/api/fetch`，但仍刷新额度/订阅/月明细）。远程看家里的实例用
-    `scripts\remote-site.ps1`（经 cjq.tencent 反向隧道，本地 18082）。
+  - 多机分工：抓取机**不要**设 `OPENCODE_READONLY` 并装自启；只读看板机可以不装自启，按需
+    `scripts\remote-site.ps1` 看家里的实例。临时在本地起服务时设 `OPENCODE_READONLY=1`
+    （跳过用量抓取、禁用 `/api/fetch`，但仍刷新额度/订阅/月明细）。
 - 重启步骤：
   1. 直接在当前 PowerShell 会话里调用脚本，**不要再起一个 `powershell.exe` 进程**——
      多出来的那个进程就是用户看到的空窗口：
