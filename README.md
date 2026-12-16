@@ -140,6 +140,23 @@ Windows 上双击 `autostart\install.cmd` 注册两个当前用户计划任务�
 `scripts\serve.ps1` 会先停该任务再前台运行。只改代码或 `.env` 时照常 `serve-bg.ps1` 重启即可生效；
 改了启动脚本或任务参数需重跑 `autostart\install.cmd`。
 
+### 两台机器：一台抓取、一台只读
+
+- 家里常开主机作为唯一抓取端：`.env` **不要**设 `OPENCODE_READONLY`，`autostart\install.cmd` 常驻即可。
+- 公司电脑只看共享库：`.env` 设 `OPENCODE_READONLY=1` 再装自启。启动时跳过用量抓取（不写库），
+  但仍按周期刷新额度/订阅/月明细供页面渲染；页面标题显示「只读」，顶部「增量抓取」按钮禁用，`/api/fetch` 返回 403。
+- 两台写同一个 MySQL；只让一台抓取可避免同时打 opencode.ai 的限流（数据按 id 幂等，重复抓也不会脏）。
+- 远程看家里的面板（不暴露公网）：家里主机的 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json` 给 `cjq.tencent` 加
+  ```jsonc
+  "extraArgs": ["-R", "127.0.0.1:18080:127.0.0.1:18080"]
+  ```
+  （反向绑定在 cjq.tencent 的 `127.0.0.1`，保存后管理器自动重启该主机）。公司电脑运行
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\remote-site.ps1
+  ```
+  会在本地 18082 起 `ssh -L 127.0.0.1:18082:127.0.0.1:18080 cjq.tencent` 并打开浏览器；`-Stop` 关闭隧道。
+  本机 18080 已被自己的只读看板占用，所以用 18082。详细步骤见 [docs/second-machine.md](docs/second-machine.md)。
+
 ## 数据
 
 ### 本次抓取结果（2026-08-01）

@@ -69,6 +69,7 @@ type Server struct {
 	peakStartDefault string
 	fetchMu          sync.Mutex
 	fetchEvery       time.Duration // 定时抓取周期；0 表示关闭
+	readOnly         bool          // 只读模式：不抓取用量（不写库），仅读共享库
 	fetchInfoMu      sync.RWMutex
 	fetchInfo        FetchInfo
 	events           *sseHub
@@ -76,7 +77,8 @@ type Server struct {
 
 // New 创建 Server，连接 MySQL 并解析模板。
 // fetchEvery 为服务运行期间的增量抓取周期，0 表示不启动定时抓取。
-func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration) (*Server, error) {
+// readOnly 为真时完全不抓取（启动/定时/手动均禁用），只读共享库。
+func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration, readOnly bool) (*Server, error) {
 	if dailyMon == "" {
 		dailyMon = time.Now().Format("2006-01")
 	}
@@ -115,7 +117,7 @@ func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration) (*Server
 			return float64(off) / float64(total) * 100
 		},
 	}).Parse(web.IndexHTML))
-	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart, fetchEvery: fetchEvery, events: newSSEHub()}, nil
+	return &Server{st: st, tmpl: tmpl, ws: ws, dailyMonDefault: dailyMon, peakStartDefault: peakStart, fetchEvery: fetchEvery, readOnly: readOnly, events: newSSEHub()}, nil
 }
 
 // Close 关闭数据库
@@ -156,6 +158,11 @@ func (s *Server) Run(addr string) error {
 //
 // fetchEvery<=0 时只保留启动那一次。
 func (s *Server) startFetchLoop() {
+	if s.readOnly {
+		log.Printf("只读模式（OPENCODE_READONLY）：不抓取用量，仅读共享库")
+		go s.readOnlyMetaLoop()
+		return
+	}
 	if s.fetchEvery <= 0 {
 		log.Printf("定时抓取已关闭（-fetch-interval=0），仅在启动时抓取一次")
 	} else {
@@ -354,6 +361,10 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if s.readOnly {
+		http.Error(w, `{"error":"read-only mode: fetch disabled"}`, http.StatusForbidden)
+		return
+	}
 	if !s.fetchMu.TryLock() {
 		http.Error(w, `{"error":"fetch already running"}`, http.StatusTooManyRequests)
 		return
@@ -378,29 +389,35 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"added": added, "total": total})
 }
 
-// runFetch 执行一次增量抓取，并顺带刷新订阅与（按独立周期的）额度。
-// 手动抓取与定时抓取共用；调用方必须持有 fetchMu 保证串行。
-func (s *Server) runFetch(ctx context.Context, source string) (added, total int64, err error) {
-	start := time.Now()
-	defer func() {
-		fi := FetchInfo{At: start, Added: added, Total: total, Source: source}
-		if err != nil {
-			fi.Err = err.Error()
+// readOnlyMetaLoop 只刷新额度/订阅/月明细（页面渲染需要），不抓取用量记录。
+// 否则只读机器上的满额预估与订阅区间会一直是空的。
+func (s *Server) readOnlyMetaLoop() {
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), scheduledFetchTimeout)
+		if err := s.refreshMeta(ctx); err != nil && !errors.Is(err, errNoCookie) {
+			log.Printf("只读模式元数据刷新失败: %v", err)
 		}
-		s.setFetchInfo(fi)
-		s.events.publish(s.liveJSON())
-	}()
+		cancel()
+		if s.fetchEvery <= 0 {
+			return
+		}
+		time.Sleep(s.fetchEvery)
+	}
+}
 
+// refreshMeta 刷新额度（按独立周期）、订阅与月明细，返回 errNoCookie 表示缺少 cookie。
+// 用量抓取之外的三项都集中在这里，只读模式复用同一套逻辑。
+func (s *Server) refreshMeta(ctx context.Context) error {
 	_ = envfile.Load(".env")
 	// 额度抓的是文档 HTML，不需要 cookie，先按独立周期刷新。
 	if q, qerr := fetchQuotaIfStale(ctx); qerr != nil {
-		log.Printf("quota fetch on incremental failed, keep current: %v", qerr)
+		log.Printf("quota fetch failed, keep current: %v", qerr)
 	} else if q != nil {
 		log.Printf("quota refreshed on fetch: 5h $%.0f / weekly $%.0f / monthly $%.0f", q.FiveHour, q.Weekly, q.Monthly)
 	}
 	cookie := os.Getenv("OPENCODE_COOKIE")
 	if cookie == "" {
-		return 0, 0, errNoCookie
+		return errNoCookie
 	}
 	if sub, err := subscription.Fetch(ctx, cookie, s.ws); err == nil {
 		subMu.Lock()
@@ -418,6 +435,25 @@ func (s *Server) runFetch(ctx context.Context, source string) (added, total int6
 	} else {
 		log.Printf("subscription breakdown refresh failed: %v", err)
 	}
+	return nil
+}
+
+// runFetch 执行一次增量抓取，并顺带刷新订阅与（按独立周期的）额度。
+// 手动抓取与定时抓取共用；调用方必须持有 fetchMu 保证串行。
+func (s *Server) runFetch(ctx context.Context, source string) (added, total int64, err error) {
+	start := time.Now()
+	defer func() {
+		fi := FetchInfo{At: start, Added: added, Total: total, Source: source}
+		if err != nil {
+			fi.Err = err.Error()
+		}
+		s.setFetchInfo(fi)
+		s.events.publish(s.liveJSON())
+	}()
+
+	if err := s.refreshMeta(ctx); err != nil {
+		return 0, 0, err
+	}
 	known, err := s.st.AllIDs(ctx, s.ws)
 	if err != nil {
 		return 0, 0, fmt.Errorf("read db failed: %w", err)
@@ -434,6 +470,8 @@ func (s *Server) runFetch(ctx context.Context, source string) (added, total int6
 	if msg := api.CheckRetentionGap(watermark); msg != "" {
 		log.Print(msg)
 	}
+	// refreshMeta 已确认 cookie 存在（缺失时提前返回 errNoCookie）。
+	cookie := os.Getenv("OPENCODE_COOKIE")
 	client := api.New(cookie, s.ws)
 	err = client.FetchUsagePages(ctx, s.ws, func(page int, recs []model.UsageRecord) (stop bool) {
 		// 即使 stop=true（已追平历史）也必须写入 fresh —— 半页新记录不能丢。
@@ -757,6 +795,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	}
 	return map[string]any{
 		"GeneratedAt":      time.Now().Format("2006-01-02 15:04:05"),
+		"ReadOnly":         s.readOnly,
 		"DataUntil":        dataUntil,
 		"FetchStatusText":  s.fetchStatusText(),
 		"Range":            rangeStr,

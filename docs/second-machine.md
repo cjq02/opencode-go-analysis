@@ -242,6 +242,57 @@ Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | ForEach-Object { Stop-P
 
   写成 `"$env:USERNAME:RW"` 在部分机器上会报“参数无效”(87)，用上面的写法更稳。
 
+## 两台常开机器：一台抓取、一台只读
+
+公司电脑和家里主机都可能一直开着时，**只让一台写库**，避免同一个 cookie 同时打
+opencode.ai 的限流：
+
+| 机器 | `.env` | 角色 |
+|---|---|---|
+| 家里常开主机 | 不设 `OPENCODE_READONLY` | 唯一抓取端，`autostart\install.cmd` 常驻 |
+| 公司电脑 | `OPENCODE_READONLY=1` | 只读看板：跳过用量抓取，仍刷新额度/订阅/月明细 |
+
+只读模式的标志：页面标题旁显示「只读」，顶部「增量抓取」按钮禁用，`POST /api/fetch`
+返回 403；启动日志是 `只读模式（OPENCODE_READONLY）：不抓取用量，仅读共享库`。
+切回抓取端只需删掉/注释该行并重启（`scripts\serve-bg.ps1`），不用重装任务。
+
+### 远程看家里的面板（SSH 反向隧道，不暴露公网）
+
+家里主机本来就有到 `cjq.tencent` 的隧道，在它的 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json`
+给该主机加一条反向转发：
+
+```jsonc
+{
+  "hosts": [
+    {
+      "alias": "cjq.tencent",
+      "forwards": [
+        "127.0.0.1:3306:127.0.0.1:3306"
+      ],
+      "extraArgs": ["-R", "127.0.0.1:18080:127.0.0.1:18080"]
+    }
+  ]
+}
+```
+
+保存即生效（管理器按修改时间自动重启该 ssh）。反向端口只绑 `cjq.tencent` 的 `127.0.0.1`，
+公网访问不到；`ExitOnForwardFailure=yes` 下如果家里看板还没起来，ssh 会退出并按退避重试，
+等 18080 起来后自动接上。
+
+公司电脑（本机 18080 已被自己的只读看板占用，所以用 18082）：
+
+```powershell
+# 起隧道并打开浏览器；-Stop 关闭
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\remote-site.ps1
+```
+
+等价手工命令：
+
+```powershell
+ssh -N -L 127.0.0.1:18082:127.0.0.1:18080 cjq.tencent
+# 另一个窗口打开 http://127.0.0.1:18082
+```
+
 ## 排错
 
 - **3306 被占用**：`ss -ltnp | grep 3306`，停掉旧进程，或改用其他本地端口
