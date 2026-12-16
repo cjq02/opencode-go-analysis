@@ -24,9 +24,17 @@ function Stop-PortListeners([int]$LocalPort) {
     }
 }
 
+# Stop the autostart scheduled task first (if installed), otherwise its launcher
+# would restart bin\opencode-server.exe behind this foreground instance.
+$task = Get-ScheduledTask -TaskName 'OpencodeGoAnalysisAutostart' -ErrorAction SilentlyContinue
+if ($task -and $task.State -eq 'Running') {
+    Write-Host 'stopping scheduled task OpencodeGoAnalysisAutostart'
+    Stop-ScheduledTask -TaskName 'OpencodeGoAnalysisAutostart' -ErrorAction SilentlyContinue
+}
+
 Stop-PortListeners $Port
 # `go run` builds a temporary server.exe; kill leftovers from a previous run too.
-Get-Process -Name 'server' -ErrorAction SilentlyContinue | ForEach-Object {
+Get-Process -Name 'server', 'opencode-server' -ErrorAction SilentlyContinue | ForEach-Object {
     Write-Host "stopping leftover $($_.ProcessName) (pid $($_.Id))"
     Stop-Process -Id $_.Id -Force
 }

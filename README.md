@@ -122,6 +122,24 @@ go run ./cmd/server -addr :18080 -fetch-interval 0   # 关闭周期抓取，仅�
 
 注意：进程不在线的时间段不会抓取，长期不启动服务仍可能超出 30 天保留期。
 
+## Windows 开机自启（计划任务）
+
+Windows 上双击 `autostart\install.cmd` 注册两个当前用户计划任务（幂等，重跑即更新；注册被拒时自动请求 UAC 提权）：
+
+- `OpencodeGoAnalysisAutostart`：登录延迟 20s + 工作站解锁时触发；动作用 inbox Windows PowerShell 5.1 隐藏运行
+  `autostart\launch-18080.ps1 -LogFile "logs\server.log"`。启动器每次 `go build -trimpath -ldflags "-H=windowsgui" -o bin\opencode-server.exe ./cmd/server`
+  重新编译无控制台 exe，读取 `.env` 的 `MYSQL_DSN` 并等待隧道端口（本机 3306 在 WSL 里，10s 未就绪会先 `wsl.exe -d Ubuntu-24.04 -e true` 唤醒），
+  再把上次日志轮转为 `.1`，前台托管 exe（任务状态保持 Running，失败自动重启 3 次）。
+- `OpencodeGoAnalysisWatchdog`：登录后 60s + 每 5 分钟检查 `http://127.0.0.1:18080/api/meta`；服务挂了先确保隧道/WSL 可用，
+  再通过停/启自启任务拉起（不直接拉 exe，保留任务的重启跟踪）；日志 `autostart\watchdog.log`（>1MB 轮转）。
+
+日志：`logs\server.log`（stderr，每次启动轮转到 `.1`）、`logs\server.log.out`（stdout）、`logs\build.log`（构建输出，失败时看这里）；
+安装/卸载日志 `autostart\install.log` / `uninstall.log`。卸载双击 `autostart\uninstall.cmd`。
+
+`scripts\serve-bg.ps1` 在计划任务存在时改为通过该任务重启并等待 18080 监听（否则回退 `go run`）；
+`scripts\serve.ps1` 会先停该任务再前台运行。只改代码或 `.env` 时照常 `serve-bg.ps1` 重启即可生效；
+改了启动脚本或任务参数需重跑 `autostart\install.cmd`。
+
 ## 数据
 
 ### 本次抓取结果（2026-08-01）

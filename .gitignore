@@ -6,3 +6,5 @@ fetch.log
 .env
 /html
 /export
+/logs/
+autostart/*.log
