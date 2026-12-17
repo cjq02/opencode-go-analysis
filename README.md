@@ -129,7 +129,7 @@ go run ./cmd/server -addr :18080 -fetch-interval 0   # 关闭周期抓取，仅�
 
 Windows 上双击 `autostart\install.cmd` 注册两个当前用户计划任务（幂等，重跑即更新；注册被拒时自动请求 UAC 提权）：
 
-- `OpencodeGoAnalysisAutostart`：登录延迟 20s + 工作站解锁时触发；动作用 inbox Windows PowerShell 5.1 隐藏运行
+- `OpencodeGoAnalysisAutostart`：登录延迟 20s + 工作站解锁时触发；动作用 `wscript.exe //B //Nologo scripts\run-hidden.vbs` 隐藏运行 inbox Windows PowerShell 5.1（不要直接 Execute `powershell.exe`，Task Scheduler 交互会话会闪窗）
   `autostart\launch-18080.ps1 -LogFile "logs\server.log"`。启动器每次 `go build -trimpath -ldflags "-H=windowsgui" -o bin\opencode-server.exe ./cmd/server`
   重新编译无控制台 exe，读取 `.env` 的 `MYSQL_DSN` 并等待隧道端口（本机 3306 在 WSL 里，10s 未就绪会先 `wsl.exe -d Ubuntu-24.04 -e true` 唤醒），
   再把上次日志轮转为 `.1`，前台托管 exe（任务状态保持 Running，失败自动重启 3 次）。

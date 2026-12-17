@@ -19,8 +19,8 @@
   **提交推送后再由你负责重启正在运行的本地服务**，不要只提示用户去重启。
   - 启动时会编译，内嵌资源（`web/index.html`）也在编译期打包，都必须重启才生效。
   - 只改文档、测试或与运行无关的脚本时，不需要重启。
-- 本机（Windows）自启走计划任务（详见 README「Windows 开机自启」）：
-  - `OpencodeGoAnalysisAutostart`（登录 + 解锁触发，隐藏的 inbox PowerShell 5.1 跑 `autostart\launch-18080.ps1`）
+- 本机（Windows）自启走计划任务（详见 README「Windows 开机自启」）；**任务动作一律 `wscript.exe //B //Nologo scripts\run-hidden.vbs powershell.exe ...`，不要直接 Execute `powershell.exe`**：`-WindowStyle Hidden` 在 Task Scheduler 交互会话里仍会每 5 分钟闪一次 PowerShell 窗（2026-12-17 杀进程修复）：
+  - `OpencodeGoAnalysisAutostart`（登录 + 解锁触发，隐藏的 inbox PowerShell 5.1 经 `scripts\run-hidden.vbs` 跑 `autostart\launch-18080.ps1`）
     每次启动都会重新 `go build -ldflags "-H=windowsgui" -o bin\opencode-server.exe ./cmd/server`，等隧道端口后前台托管。
     日志在 `logs\server.log`（stderr，每次启动轮转 `.1`）、`logs\server.log.out`、`logs\build.log`。
   - `OpencodeGoAnalysisWatchdog` 每 5 分钟健康检查 `http://127.0.0.1:18080/api/meta`，挂了经自启任务拉起。

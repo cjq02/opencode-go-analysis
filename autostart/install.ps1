@@ -4,8 +4,9 @@
 #                                     unlock; runs autostart\launch-18080.ps1
 #   2. OpencodeGoAnalysisWatchdog   - every 5 min + logon; restarts #1 when
 #                                     http://127.0.0.1:18080/api/meta is down
-# Both tasks run inbox Windows PowerShell 5.1 (hidden); the exe is built with
-# -H=windowsgui so no console window appears. The exe is rebuilt on every start.
+# Both tasks launch inbox Windows PowerShell 5.1 through scripts\run-hidden.vbs
+# (wscript.exe //B //Nologo, style-0 child) so Task Scheduler never flashes a
+# console window; the exe is built with -H=windowsgui. The exe is rebuilt on every start.
 #
 # Re-run any time; it is idempotent. Undo with uninstall.cmd.
 # -SwitchNow: stop the old instance and start through the new task right away.
@@ -25,6 +26,15 @@ function Resolve-ShellExe {
   return (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
 }
 $shellExe = Resolve-ShellExe
+$wscriptExe = Join-Path $env:SystemRoot 'System32\wscript.exe'
+$repoRoot = Split-Path -Parent $root
+$hiddenVbs = Join-Path $repoRoot 'scripts\run-hidden.vbs'
+if (-not (Test-Path -LiteralPath $hiddenVbs)) { throw ("missing hidden launcher: " + $hiddenVbs) }
+
+function New-HiddenAction([string]$psArgs, [string]$workDir) {
+  return New-ScheduledTaskAction -Execute $wscriptExe `
+    -Argument ('//B //Nologo "{0}" "{1}" {2}' -f $hiddenVbs, $shellExe, $psArgs) -WorkingDirectory $workDir
+}
 
 function Test-Admin {
   return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -115,10 +125,8 @@ function Install-Task([string]$name, [string]$desc, $action, [int]$delaySec, [ob
 
 $launch = Join-Path $root 'launch-18080.ps1'
 $watch = Join-Path $root 'watchdog-18080.ps1'
-$autostartAction = New-ScheduledTaskAction -Execute $shellExe `
-  -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -LogFile "logs\server.log"' -f $launch) -WorkingDirectory (Split-Path -Parent $root)
-$watchdogAction = New-ScheduledTaskAction -Execute $shellExe `
-  -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $watch) -WorkingDirectory (Split-Path -Parent $root)
+$autostartAction = New-HiddenAction ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -LogFile "logs\server.log"' -f $launch) $repoRoot
+$watchdogAction = New-HiddenAction ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $watch) $repoRoot
 
 try {
   Install-Task $taskAutostart 'opencode-go-analysis dashboard 127.0.0.1:18080' $autostartAction 20 @(New-UnlockTrigger)

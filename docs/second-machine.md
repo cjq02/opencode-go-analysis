@@ -177,8 +177,10 @@ $cfg  = Join-Path $env:LOCALAPPDATA 'ssh-tunnels\tunnels.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $cfg) | Out-Null
 if (-not (Test-Path $cfg)) { Copy-Item (Join-Path $repo 'deploy\ssh-tunnels.example.json') $cfg }
 
-$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-  -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $ps1) `
+$ps51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$vbs  = Join-Path $repo 'scripts\run-hidden.vbs'
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wscript.exe" `
+  -Argument ('//B //Nologo "{0}" "{1}" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{2}"' -f $vbs, $ps51, $ps1) `
   -WorkingDirectory $repo
 $trigger  = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
