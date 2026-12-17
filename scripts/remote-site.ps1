@@ -56,7 +56,7 @@ if ($Stop) {
 
 if (-not (Test-Port $LocalPort)) {
   New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-  Start-Process -FilePath $ssh -WindowStyle Hidden -RedirectStandardError $logPath -ArgumentList @(
+  Start-Process -FilePath $ssh -WindowStyle Hidden -RedirectStandardOutput "$logPath.out" -RedirectStandardError $logPath -ArgumentList @(
     '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
     '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3',
     '-L', $forward, $Alias
