@@ -96,6 +96,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// publishLive 把当前状态推给所有已连接的页面（调用方应先更新 nextFetchAt）。
+func (s *Server) publishLive() {
+	s.events.publish(s.liveJSON())
+}
+
 // liveJSON 汇总当前“数据截至 / 总条数 / 上次抓取结果”，用于广播与连接初始推送。
 func (s *Server) liveJSON() []byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

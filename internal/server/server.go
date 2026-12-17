@@ -216,7 +216,15 @@ func (s *Server) startFetchLoop() {
 			}
 			lastWall = now
 			if now.UnixNano() < nextAt.UnixNano() {
-				time.Sleep(poll)
+				// 到点前最多睡一个 poll；临近 nextAt 时按剩余时间精准醒来，
+				// 避免倒计时归零后还要多等最多 30s 才真正开始抓取。
+				wait := time.Until(nextAt)
+				if wait > poll {
+					wait = poll
+				}
+				if wait > 0 {
+					time.Sleep(wait)
+				}
 				continue
 			}
 
@@ -225,6 +233,7 @@ func (s *Server) startFetchLoop() {
 				if err != nil {
 					log.Printf("启动抓取失败: %v", err)
 				}
+				s.publishLive()
 				return
 			}
 			switch {
@@ -242,7 +251,9 @@ func (s *Server) startFetchLoop() {
 				nextAt = time.Now().Add(jitter(s.fetchEvery))
 				log.Printf("定时抓取失败（瞬时错误），%s 后按原节奏重试: %v", s.fetchEvery, err)
 			}
+			// 先写入下一次时刻再广播，保证 SSE 里的 nextInMs 是下一轮而不是 0。
 			s.setNextFetchAt(nextAt)
+			s.publishLive()
 		}
 	}()
 }
@@ -412,6 +423,7 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), scheduledFetchTimeout)
 	defer cancel()
 	added, total, err := s.runFetch(ctx, "manual")
+	s.publishLive()
 	if err != nil {
 		log.Printf("增量抓取失败: %v", err)
 		status := http.StatusBadGateway
@@ -484,7 +496,6 @@ func (s *Server) runFetch(ctx context.Context, source string) (added, total int6
 			fi.Err = err.Error()
 		}
 		s.setFetchInfo(fi)
-		s.events.publish(s.liveJSON())
 	}()
 
 	if err := s.refreshMeta(ctx); err != nil {

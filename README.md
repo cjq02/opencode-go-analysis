@@ -114,6 +114,9 @@ Windows（无 systemd / 无管理员）用 `deploy/ssh-tunnels.ps1`：一份
 - 「增量抓取」按钮旁显示上次抓取时间与结果，失败会显示原因
 - 抓取完成后通过 SSE（`/api/events`）推给已打开的页面：短暂停留显示「新增 N 条，正在刷新…」后
   调用 `location.reload()` 整页刷新，所有表格、满额预估与图表都重新渲染；抓取失败只显示原因，不刷新
+- 「增量抓取」旁的倒计时：调度器在到点前按剩余时间精准醒来（`pollFor` 只用于睡眠/时钟回拨）；SSE 的 `state`/`fetch`
+  事件都带下一次 `nextInMs`，前端收到后刷新倒计时（失败退避也会更新）。兜底：倒计时归零超过 60 秒仍无更新自动
+  `location.reload()`；标签页切回前台或 bfcache `pageshow` 时若已过刷新点也直接重载，避免停在「刷新中…」
 
 ```bash
 go run ./cmd/server -addr :18080 -fetch-interval 30s

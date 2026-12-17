@@ -274,22 +274,37 @@ new Chart(document.getElementById('chart-quota'),{type:'bar',data:{labels:qLabel
 const countdownEl=document.getElementById('fetchCountdown');
 const initialNextInMs={{.NextFetchInMs}};
 let nextRefreshAt=initialNextInMs>=0?Date.now()+initialNextInMs:0;
+let countdownExpiredAt=0, countdownReloading=false;
 function tickCountdown(){
   if(!countdownEl) return;
-  if(!nextRefreshAt){countdownEl.textContent='';return}
+  if(!nextRefreshAt){countdownExpiredAt=0;countdownEl.textContent='';return}
   const left=Math.max(0,Math.ceil((nextRefreshAt-Date.now())/1000));
-  if(left<=0){countdownEl.textContent='刷新中…';return}
+  if(left<=0){
+    countdownEl.textContent='刷新中…';
+    if(!countdownExpiredAt) countdownExpiredAt=Date.now();
+    // SSE 断线兜底：到点超过 60s 仍没收到 fetch/state 更新时自动刷新页面
+    if(!countdownReloading && Date.now()-countdownExpiredAt>60000){countdownReloading=true;location.reload()}
+    return;
+  }
+  countdownExpiredAt=0;
   const mm=Math.floor(left/60), ss=left%60;
   countdownEl.textContent=mm>0?'下次刷新 '+mm+'分'+String(ss).padStart(2,'0')+'秒':'下次刷新 '+ss+'秒';
 }
 setInterval(tickCountdown,200);
 tickCountdown();
+// 标签页休眠/切回前台时，若已错过刷新点就直接重载拿最新倒计时与数据，避免停在“刷新中…”
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden && nextRefreshAt && Date.now()>=nextRefreshAt) location.reload();
+});
+window.addEventListener('pageshow',function(e){
+  if(e.persisted && nextRefreshAt && Date.now()>=nextRefreshAt) location.reload();
+});
 /* 定时抓取完成后经 SSE 推送：就地更新所有数据区块，不整页刷新 */
 (function(){
   function applyNumbers(d){
     if(d.dataUntil){const el=document.getElementById('hdrUntil');if(el) el.textContent=d.dataUntil}
     if(d.totalText){const el=document.getElementById('hdrTotal');if(el) el.textContent=d.totalText}
-    if(typeof d.nextInMs==='number'){nextRefreshAt=d.nextInMs>=0?Date.now()+d.nextInMs:0;tickCountdown()}
+    if(typeof d.nextInMs==='number'){nextRefreshAt=d.nextInMs>=0?Date.now()+d.nextInMs:0;countdownExpiredAt=0;tickCountdown()}
   }
   function patchCharts(cd){
     const set=function(id,labelsKey,series){
@@ -361,6 +376,7 @@ tickCountdown();
   es.addEventListener('state',function(e){try{applyNumbers(JSON.parse(e.data))}catch(_){}});
   es.addEventListener('fetch',function(e){
     let d;try{d=JSON.parse(e.data)}catch(_){return}
+    applyNumbers(d);
     const s=document.getElementById('liveStatus');
     if(d.error){if(s){s.style.color='#f87171';s.textContent=(d.source==='manual'?'手动抓取失败：':'定时抓取失败：')+d.error}return}
     const added=Number(d.added)||0;
