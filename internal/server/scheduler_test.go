@@ -69,6 +69,29 @@ func TestPollFor(t *testing.T) {
 	}
 }
 
+func TestNextFetchInMs(t *testing.T) {
+	s := &Server{}
+	// 未启用定时抓取（只读 / fetch-interval=0）返回哨兵值 -1。
+	if got := s.nextFetchInMs(); got != noNextFetch {
+		t.Fatalf("unset nextFetchInMs = %d, want %d", got, noNextFetch)
+	}
+	// 已排期：返回剩余毫秒（允许少量执行耗时）。
+	s.setNextFetchAt(time.Now().Add(2 * time.Second))
+	if got := s.nextFetchInMs(); got <= 0 || got > 2100 {
+		t.Fatalf("scheduled nextFetchInMs = %d, want within (0, 2100]", got)
+	}
+	// 已到点/正在抓取：返回 0，页面据此显示“刷新中…”。
+	s.setNextFetchAt(time.Now().Add(-time.Second))
+	if got := s.nextFetchInMs(); got != 0 {
+		t.Fatalf("due nextFetchInMs = %d, want 0", got)
+	}
+	// 零值清空后回到未启用。
+	s.setNextFetchAt(time.Time{})
+	if got := s.nextFetchInMs(); got != noNextFetch {
+		t.Fatalf("cleared nextFetchInMs = %d, want %d", got, noNextFetch)
+	}
+}
+
 func TestJitter(t *testing.T) {
 	const d = 5 * time.Minute
 	for i := 0; i < 100; i++ {

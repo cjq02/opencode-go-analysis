@@ -23,6 +23,7 @@ type livePayload struct {
 	DataUntil string `json:"dataUntil"`        // 最新一条记录时间（“数据截至”）
 	Source    string `json:"source,omitempty"` // scheduled / manual，页面区分错误文案
 	Err       string `json:"error,omitempty"`  // 上次抓取失败原因
+	NextInMs  int64  `json:"nextInMs"`         // 距下次定时抓取毫秒；-1 表示未启用
 }
 
 // sseHub 向所有 /api/events 连接广播；慢客户端丢弃本轮，绝不阻塞抓取。
@@ -114,6 +115,7 @@ func (s *Server) liveJSON() []byte {
 		DataUntil: until,
 		Source:    fi.Source,
 		Err:       fi.Err,
+		NextInMs:  s.nextFetchInMs(),
 	}
 	if !fi.At.IsZero() {
 		p.At = fi.At.Format("15:04")

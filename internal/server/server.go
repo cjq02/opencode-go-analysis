@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"opencode-go-analysis/internal/api"
@@ -73,6 +74,34 @@ type Server struct {
 	fetchInfoMu      sync.RWMutex
 	fetchInfo        FetchInfo
 	events           *sseHub
+	// nextFetchAt 是下次定时抓取的 Unix 毫秒时间戳；0 表示未启用定时抓取。
+	nextFetchAt atomic.Int64
+}
+
+// noNextFetch 是“未启用定时抓取”的哨兵值（与“已到点/正在抓取”的 0 区分）。
+const noNextFetch int64 = -1
+
+// setNextFetchAt 记录下次定时抓取时刻；零值表示清空（未启用）。
+func (s *Server) setNextFetchAt(t time.Time) {
+	if t.IsZero() {
+		s.nextFetchAt.Store(0)
+		return
+	}
+	s.nextFetchAt.Store(t.UnixMilli())
+}
+
+// nextFetchInMs 返回距下次定时抓取的剩余毫秒数：
+// 未启用（只读 / fetch-interval=0）返回 noNextFetch；已到点或正在抓取返回 0。
+func (s *Server) nextFetchInMs() int64 {
+	ms := s.nextFetchAt.Load()
+	if ms == 0 {
+		return noNextFetch
+	}
+	d := time.Until(time.UnixMilli(ms))
+	if d < 0 {
+		return 0
+	}
+	return d.Milliseconds()
 }
 
 // New 创建 Server，连接 MySQL 并解析模板。
@@ -171,6 +200,9 @@ func (s *Server) startFetchLoop() {
 	poll := pollFor(s.fetchEvery)
 	go func() {
 		nextAt := time.Now() // 启动后立即抓一次
+		if s.fetchEvery > 0 {
+			s.setNextFetchAt(nextAt) // 仅周期模式对外暴露“下次刷新”
+		}
 		lastWall := time.Now()
 		fails := 0
 		for {
@@ -178,6 +210,9 @@ func (s *Server) startFetchLoop() {
 			// 墙钟回拨（NTP/手动改时间）：立即重排，避免按旧截止时间空等。
 			if now.UnixNano() < lastWall.UnixNano() {
 				nextAt = now
+				if s.fetchEvery > 0 {
+					s.setNextFetchAt(nextAt)
+				}
 			}
 			lastWall = now
 			if now.UnixNano() < nextAt.UnixNano() {
@@ -207,6 +242,7 @@ func (s *Server) startFetchLoop() {
 				nextAt = time.Now().Add(jitter(s.fetchEvery))
 				log.Printf("定时抓取失败（瞬时错误），%s 后按原节奏重试: %v", s.fetchEvery, err)
 			}
+			s.setNextFetchAt(nextAt)
 		}
 	}()
 }
@@ -798,6 +834,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 		"ReadOnly":         s.readOnly,
 		"DataUntil":        dataUntil,
 		"FetchStatusText":  s.fetchStatusText(),
+		"NextFetchInMs":    s.nextFetchInMs(),
 		"Range":            rangeStr,
 		"Total":            format.Thousands(total),
 		"PeakStart":        peakStart,
