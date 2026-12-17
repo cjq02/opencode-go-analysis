@@ -1,13 +1,22 @@
 # AGENTS.md
 
+## 改完代码后的顺序（2026-12-17 定）
+
+**固定顺序：先拉代码 → 再提交代码 → 最后重启服务。不要先重启再提交。**
+
+1. `git pull --ff-only`（先同步远端；被拒/分叉就停下报告，不 merge / rebase / force push）。
+2. 按改动范围验证：`gofmt -l .`、`go vet ./...`、`go build` 等。
+3. `git add` 相关文件 → `git commit` → `git push` 当前分支。
+4. **最后再重启服务**：`& .\scripts\serve-bg.ps1 -Port 18080`（走 `OpencodeGoAnalysisAutostart` 重编译并托管）；只改文档、测试或与运行无关的脚本可跳过。
+
 ## 提交规则
 
-- 每次改完代码后，直接提交并 push 到远端，无需再次询问。
+- 按上面顺序先 pull，每次改完代码后，直接提交并 push 到远端，无需再次询问。
 
 ## 重启服务
 
-- 改完代码后，如果改动需要在运行中的服务上验证（如 `internal/server`、`cmd/server`、`web/index.html`），
-  **由你负责重启正在运行的本地服务**，不要只提示用户去重启。
+- 改完代码后，按上面顺序先 pull、commit、push；如果改动需要在运行中的服务上验证（如 `internal/server`、`cmd/server`、`web/index.html`），
+  **提交推送后再由你负责重启正在运行的本地服务**，不要只提示用户去重启。
   - 启动时会编译，内嵌资源（`web/index.html`）也在编译期打包，都必须重启才生效。
   - 只改文档、测试或与运行无关的脚本时，不需要重启。
 - 本机（Windows）自启走计划任务（详见 README「Windows 开机自启」）：
