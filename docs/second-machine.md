@@ -281,6 +281,17 @@ opencode.ai 的限流：
 公网访问不到；`ExitOnForwardFailure=yes` 下如果家里看板还没起来，ssh 会退出并按退避重试，
 等 18080 起来后自动接上。
 
+`cjq.tencent` 的 `sshd` 需要开启客户端保活，否则机器睡眠/网络中断留下的死会话会一直占着
+反向端口 `18080`（以及 `18765`），导致家里 ssh 反复启动约 16 秒后退出、hostbook 报
+`MISSING` / `UNMONITORED`。在 `/etc/ssh/sshd_config` 加：
+
+```
+ClientAliveInterval 30
+ClientAliveCountMax 3
+```
+
+然后 `sshd -t && kill -HUP $(cat /run/sshd.pid)`（或 `systemctl reload sshd`）。
+
 公司电脑（本机 18080 已被自己的只读看板占用，所以用 18082）：
 
 ```powershell
@@ -305,7 +316,10 @@ ssh -N -L 127.0.0.1:18082:127.0.0.1:18080 cjq.tencent
 - **Windows 隧道起不来**：看 `%LOCALAPPDATA%\ssh-tunnels\tunnel.log` 和
   `%LOCALAPPDATA%\ssh-tunnels\err\<host>.err.log`；`local port ... already in use`
   说明有残留 `ssh.exe`，`Get-CimInstance Win32_Process -Filter "Name='ssh.exe'"`
-  查出来杀掉再等 60 秒。
+  查出来杀掉再等 60 秒。若日志里 ssh 每隔约 16 秒就 `starting` / `exited`，且 err 日志为空，
+  多半是 `cjq.tencent` 上有旧 sshd 会话占着反向端口 `18080`：在远端
+  `ss -ltnp | grep 18080` 确认是 `sshd` 后杀掉旧会话，并按上文给远端 sshd 配好
+  `ClientAliveInterval` / `ClientAliveCountMax`。
 - **Windows 改了 tunnels.json 没生效**：管理器按文件修改时间自动重载，
   确认改的是 `%LOCALAPPDATA%\ssh-tunnels\tunnels.json` 而不是仓库里的示例文件。
 - **未登录就断**：执行 `loginctl enable-linger "$USER"`。
