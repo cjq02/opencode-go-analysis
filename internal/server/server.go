@@ -43,6 +43,12 @@ const DefaultFetchInterval = 5 * time.Minute
 // 不能跟随用量抓取的高频周期。
 const quotaRefreshEvery = 24 * time.Hour
 
+// beijingTZ 是统计口径使用的北京时间（UTC+8），与 SQL 里的 +28800000ms 保持一致。
+var beijingTZ = time.FixedZone("CST", 8*3600)
+
+// beijingDay 返回给定时刻在北京时间下的 YYYY-MM-DD。
+func beijingDay(t time.Time) string { return t.In(beijingTZ).Format("2006-01-02") }
+
 // scheduledFetchTimeout 限制单次定时抓取的总时长（首次全量可能较久）。
 const scheduledFetchTimeout = 30 * time.Minute
 
@@ -109,7 +115,7 @@ func (s *Server) nextFetchInMs() int64 {
 // readOnly 为真时完全不抓取（启动/定时/手动均禁用），只读共享库。
 func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration, readOnly bool) (*Server, error) {
 	if dailyMon == "" {
-		dailyMon = time.Now().Format("2006-01")
+		dailyMon = time.Now().In(beijingTZ).Format("2006-01")
 	}
 	st, err := store.Open(dsn)
 	if err != nil {
@@ -123,6 +129,7 @@ func New(dsn, ws, dailyMon, peakStart string, fetchEvery time.Duration, readOnly
 		"per100MIn":  format.Per100MIn,
 		"compact":    format.CompactTokens,
 		"remainDays": format.RemainDays,
+		"resetIn":    format.ResetIn,
 		"add":        func(a, b int64) int64 { return a + b },
 		"sub":        func(a, b float64) float64 { return a - b },
 		"cachePct": func(inp, rd, w5, w1 int64) float64 {
@@ -816,7 +823,7 @@ func (s *Server) buildData(ctx context.Context, dailyMon, peakStart string) map[
 	}
 	// 当天已用百分比：与「每日」页签同口径 —— Σ(各模型今日成本 / 该模型月额度 × 100)。
 	// 不能直接用今日总成本 / 总月额度：各模型月额度不同，会与每日页签对不上。
-	if dayRows, err := s.st.DayModelCosts(ctx, s.ws, time.Now().UTC().Format("2006-01-02")); err == nil {
+	if dayRows, err := s.st.DayModelCosts(ctx, s.ws, beijingDay(time.Now())); err == nil {
 		for _, r := range dayRows {
 			quotaSummary.TodayCost += r.CostUSD
 			if q := qForTpl.GetPerModel(r.Model); q > 0 {

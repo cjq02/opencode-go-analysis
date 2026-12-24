@@ -29,9 +29,10 @@ func EnvDSN() string {
 // 所有时间分桶都用 DATETIME 字面量 + INTERVAL 计算，避免依赖 MySQL
 // 会话时区（FROM_UNIXTIME 会受 time_zone 影响，换机器结果可能漂移）。
 const (
-	// utcMonthExpr / utcDayExpr 把毫秒时间戳按 UTC 转成 YYYY-MM / YYYY-MM-DD。
-	utcMonthExpr = `DATE_FORMAT(DATE_ADD('1970-01-01 00:00:00', INTERVAL (time_created DIV 1000) SECOND), '%Y-%m')`
-	utcDayExpr   = `DATE_FORMAT(DATE_ADD('1970-01-01 00:00:00', INTERVAL (time_created DIV 1000) SECOND), '%Y-%m-%d')`
+	// beijingMonthExpr / beijingDayExpr 把毫秒时间戳按北京时间（UTC+8）转成
+	// YYYY-MM / YYYY-MM-DD，避免 UTC 日期在凌晨把昨天的记录算进今天。
+	beijingMonthExpr = `DATE_FORMAT(DATE_ADD('1970-01-01 00:00:00', INTERVAL ((time_created + 28800000) DIV 1000) SECOND), '%Y-%m')`
+	beijingDayExpr   = `DATE_FORMAT(DATE_ADD('1970-01-01 00:00:00', INTERVAL ((time_created + 28800000) DIV 1000) SECOND), '%Y-%m-%d')`
 )
 
 // schemaStatements 逐条执行（避免依赖 multiStatements / 跨库兼容）。
@@ -261,7 +262,7 @@ func (s *Store) Query(ctx context.Context, workspaceID string) ([]struct {
 	CacheWrite1h    int64
 }, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT `+utcMonthExpr+` AS month,
+SELECT `+beijingMonthExpr+` AS month,
        model,
        COUNT(*),
        SUM(cost_raw)/1e8,
@@ -439,7 +440,7 @@ func (s *Store) MonthStats(ctx context.Context, workspaceID string) ([]struct {
 	ReasoningTokens int64
 }, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT `+utcMonthExpr+` AS month,
+SELECT `+beijingMonthExpr+` AS month,
        COUNT(*),
        SUM(cost_raw)/1e8,
        SUM(input_tokens + cache_read_tokens + cache_write_5m + cache_write_1h),
@@ -535,7 +536,7 @@ func (s *Store) CacheStats(ctx context.Context, workspaceID string) ([]struct {
 	CacheWrite1h int64
 }, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT `+utcMonthExpr+` AS month,
+SELECT `+beijingMonthExpr+` AS month,
        COUNT(*),
        SUM(input_tokens),
        SUM(cache_read_tokens),
@@ -591,10 +592,10 @@ type DailyModelRow struct {
 	UsedPercent float64
 }
 
-// DailyModelStats 按指定月份(YYYY-MM)的每天x模型分组统计
+// DailyModelStats 按指定月份(YYYY-MM，北京时间)的每天x模型分组统计
 func (s *Store) DailyModelStats(ctx context.Context, workspaceID, monthPrefix string) ([]DailyModelRow, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT `+utcDayExpr+` AS day,
+SELECT `+beijingDayExpr+` AS day,
        model,
        COUNT(*),
        SUM(cost_raw)/1e8,
@@ -604,7 +605,7 @@ SELECT `+utcDayExpr+` AS day,
        SUM(cache_read_tokens),
        SUM(cache_write_5m),
        SUM(cache_write_1h)
-FROM usage_records WHERE workspace_id = ? AND `+utcDayExpr+` LIKE CONCAT(?, '%')
+FROM usage_records WHERE workspace_id = ? AND `+beijingDayExpr+` LIKE CONCAT(?, '%')
 GROUP BY day, model ORDER BY day DESC, 3 DESC`, workspaceID, monthPrefix)
 	if err != nil {
 		return nil, err
@@ -623,7 +624,7 @@ GROUP BY day, model ORDER BY day DESC, 3 DESC`, workspaceID, monthPrefix)
 	return out, rows.Err()
 }
 
-// DayModelCosts 统计某天（UTC，YYYY-MM-DD，与 DailyModelStats 同口径）各模型成本（美元）。
+// DayModelCosts 统计某天（北京时间 YYYY-MM-DD，与 DailyModelStats 同口径）各模型成本（美元）。
 // 用于与「每日」页签同一口径计算当日已用百分比（按模型额度加权）。
 func (s *Store) DayModelCosts(ctx context.Context, workspaceID, day string) ([]struct {
 	Model   string
@@ -631,7 +632,7 @@ func (s *Store) DayModelCosts(ctx context.Context, workspaceID, day string) ([]s
 }, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT model, SUM(cost_raw)/1e8 FROM usage_records
-WHERE workspace_id = ? AND `+utcDayExpr+` = ?
+WHERE workspace_id = ? AND `+beijingDayExpr+` = ?
 GROUP BY model`, workspaceID, day)
 	if err != nil {
 		return nil, err
